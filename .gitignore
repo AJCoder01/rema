@@ -1,0 +1,28 @@
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc.local
+.netrc
+.git-credentials
+/.secrets/
+/.credentials/
+/.aws/credentials
+
+# Machine-specific tool settings
+/.codex/config.local.toml
+/.mcp.local.json
+/.idea/workspace.xml
+/.idea/shelf/
+/.vscode/*.local.json
+
+# Temporary files, editor backups and OS metadata
+/.tmp/
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
