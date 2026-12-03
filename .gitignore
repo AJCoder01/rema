@@ -26,3 +26,15 @@
 *~
 .DS_Store
 Thumbs.db
+
+# Local application state and generated output
+node_modules/
+dist/
+.rema/
+*.sqlite
+*.sqlite-*
+output/
+test-results/
+playwright-report/
+.playwright*/
+*.log

@@ -1,0 +1,165 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { WorkspaceState } from './types';
+
+export class RequestError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+export async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, { credentials: 'same-origin', ...options });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new RequestError(
+      body.error?.message ||
+        body.message ||
+        (typeof body.error === 'string' ? body.error : 'Rema could not complete that change. Try again.'),
+      response.status,
+    );
+  }
+  return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
+}
+interface WorkspaceContext {
+  state: WorkspaceState;
+  run: (action: string, payload: object) => Promise<WorkspaceState>;
+  refresh: () => Promise<WorkspaceState>;
+}
+const Context = createContext<WorkspaceContext | null>(null);
+export function useWorkspace(): WorkspaceContext {
+  const value = useContext(Context);
+  if (!value) throw new Error('The daybook has not loaded.');
+  return value;
+}
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<WorkspaceState | null>(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState('');
+  const current = useRef<WorkspaceState | null>(null);
+  const generation = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const install = useCallback((next: WorkspaceState) => {
+    current.current = next;
+    setState(next);
+    setError('');
+    return next;
+  }, []);
+  const refresh = useCallback(async () => {
+    const ticket = ++generation.current;
+    const latest = await api<WorkspaceState>('/api/state');
+    if (ticket === generation.current) {
+      const previous = current.current;
+      if (
+        previous &&
+        (previous.workspaceId !== latest.workspaceId ||
+          previous.version !== latest.version ||
+          previous.today !== latest.today)
+      ) {
+        setRevision((value) => value + 1);
+        setNotice(
+          previous.workspaceId !== latest.workspaceId
+            ? 'A new workspace is open.'
+            : 'Your daybook changed. Review the updated figures before making another change.',
+        );
+      }
+      install(latest);
+    }
+    return current.current ?? latest;
+  }, [install]);
+  useEffect(() => {
+    void refresh().catch(() =>
+      setError('Your daybook could not be loaded. Check the connection and try again.'),
+    );
+  }, [refresh]);
+  useEffect(() => {
+    if (!state?.today) return;
+    const update = () => {
+      if (document.visibilityState === 'visible')
+        void refresh().catch(() => setNotice('Reconnect and reload for the latest figures.'));
+    };
+    const midnight = Date.parse(state.today + 'T00:00:00+05:30') + 86_400_000;
+    const timer = window.setTimeout(update, Math.max(1000, midnight - Date.now() + 500));
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [refresh, state?.today]);
+  const run = useCallback(
+    (action: string, payload: object) => {
+      const reviewed = current.current;
+      const write = async () => {
+        if (!reviewed) throw new Error('Reload your daybook and try again.');
+        const body = JSON.stringify({
+          version: reviewed.version,
+          workspaceId: reviewed.workspaceId,
+          asOf: reviewed.today,
+          requestId: crypto.randomUUID(),
+          payload,
+        });
+        const send = () =>
+          api<WorkspaceState>('/api/actions/' + encodeURIComponent(action), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          });
+        try {
+          let next: WorkspaceState;
+          try {
+            next = await send();
+          } catch (cause) {
+            if (!(cause instanceof TypeError)) throw cause;
+            // A lost response can follow a successful write. Reuse the same operation ID.
+            next = await send();
+          }
+          generation.current++;
+          return install(next);
+        } catch (cause) {
+          if (cause instanceof RequestError && (cause.status === 409 || cause.status === 401))
+            await refresh();
+          throw cause;
+        }
+      };
+      const next = queue.current.then(write, write);
+      queue.current = next.catch(() => undefined);
+      return next;
+    },
+    [install, refresh],
+  );
+  if (!state)
+    return (
+      <main className="boot">
+        <div className="boot-wordmark">
+          <img src="/rema.svg" width="38" height="38" alt="" /> rema
+        </div>
+        {error ? (
+          <>
+            <p role="alert">{error}</p>
+            <button
+              className="button primary"
+              onClick={() => void refresh().catch(() => setError('Rema is still unreachable. Try again.'))}
+            >
+              Try again
+            </button>
+          </>
+        ) : (
+          <p role="status">Opening your daybook…</p>
+        )}
+      </main>
+    );
+  return (
+    <Context.Provider value={{ state, run, refresh }} key={revision + state.mode}>
+      {notice && (
+        <div className="workspace-notice" role="status">
+          {notice}{' '}
+          <button className="text-button" onClick={() => setNotice('')}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {children}
+    </Context.Provider>
+  );
+}
