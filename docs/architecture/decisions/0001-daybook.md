@@ -19,6 +19,12 @@ flowchart LR
   UI -->|shopper opens review link| Store[Compatible storefront]
 ```
 
+## Starting and replacing a plan
+
+A new workspace stores an identifier, a version and a setup state. The API returns the current Indian date for the form. It rejects spending, pantry, shopping and preview requests until the shopper confirms a plan. Starting a plan creates empty collections and an empty basket in one transaction. A second start cannot overwrite the active plan. Editing figures preserves the history.
+
+Earlier versions opened an editable example. Every successful change incremented the workspace version. On upgrade the store clears untouched examples at version one. Edited examples may contain personal entries, so their normal view shows setup and offers a separate download. The server requires explicit replacement before clearing those records. Existing personal workspaces keep their data. Erasure removes the workspace and returns the browser to setup, even if the next load needs a retry.
+
 ## Money and time
 
 Money travels as integer paise. Each grocery or bill payment reduces both cash and its outstanding allocation until that allocation reaches zero. An overrun then reduces flexible money. The reserve stays explicit. A negative result is a visible shortfall. Planned outings hold their estimate until cancelled or settled. Removing an actual bill reopens the original hold when its date still fits.

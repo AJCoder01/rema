@@ -19,7 +19,7 @@ The product hypothesis is that a person will return to the same plan after a sur
 
 | Choice | Reason and consequence |
 | --- | --- |
-| Bengaluru, INR, one active spending period | A concrete market makes portions, prices and everyday outings easy to demonstrate. The plan can be extended or edited. Separate archived cycles remain future work. |
+| Personal setup, INR, one active spending period | A balance and a final date are enough to start. The shopper can add a locality when comparing stores. Editing the plan keeps its history. Separate archived cycles remain future work. |
 | Familiar food and a user-selected goal | A label may give protein per serving or per 100 g. Rema normalises confirmed inputs and preserves an unknown value when evidence is ambiguous. |
 | Small changes first | A swap shows the difference for one serving. Pantry ideas use at most two known foods and one usual portion of each. The shopper chooses what to eat and log. |
 | One named food for a priced protein gap | A single confirmed label makes the trade-off explainable. Both scenarios keep the rest of the shopping list. If a target is infeasible the result says so. |
@@ -31,7 +31,7 @@ The product hypothesis is that a person will return to the same plan after a sur
 
 YNAB already helps people decide what money is for, and Eat This Much generates meal plans and shopping lists around dietary preferences and budgets. The distinctive scenario to test is what happens between those tasks. Can a shopper accept dinner, replace an unavailable food, and see the cost of maintaining their goal in the same plan? [YNAB Method](https://www.ynab.com/ynab-method) · [Eat This Much](https://www.eatthismuch.com/)
 
-Retailer access is the main external dependency. Public listings alone cannot establish an address-specific checkout total. Some terms restrict collection of catalogue data. Rema uses private observations and labelled sample data. A future provider needs rights to compare and display quotes, coverage by locality, stock, fees, product identifiers, a freshness policy and a measured cost per successful cart. [BigBasket terms](https://www.bigbasket.com/fp/web/terms-and-conditions/) · [Shopify cart links](https://shopify.dev/docs/apps/build/checkout/create-cart-permalinks)
+Retailer access is the main external dependency. Public listings alone cannot establish an address-specific checkout total. Some terms restrict collection of catalogue data. Rema compares only prices, fees and stock the shopper records. A future provider needs rights to compare and display quotes, coverage by locality, stock, fees, product identifiers, a freshness policy and a measured cost per successful cart. [BigBasket terms](https://www.bigbasket.com/fp/web/terms-and-conditions/) · [Shopify cart links](https://shopify.dev/docs/apps/build/checkout/create-cart-permalinks)
 
 ## What to validate next
 
