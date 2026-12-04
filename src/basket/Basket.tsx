@@ -21,7 +21,9 @@ function MerchantReview({ cart }: { cart: Cart }) {
     setError('');
     try {
       // A second tab or a new day can invalidate a saved cart while this page is open.
-      const { basket } = await refresh();
+      const latest = await refresh();
+      if (latest.mode !== 'personal') return;
+      const { basket } = latest;
       if (basket.cart?.current && basket.cart.handoffUrl === cart.handoffUrl) setReview(true);
       else setError('Your cart changed. Review the saved list before opening the store.');
     } catch {
@@ -70,9 +72,6 @@ function MerchantReview({ cart }: { cart: Cart }) {
 }
 
 function SavedCart({ cart, clear }: { cart: Cart; clear: () => void }) {
-  const {
-    state: { mode },
-  } = useWorkspace();
   return (
     <section className="shop-cart panel" aria-label="Saved cart">
       <div className="kicker">Saved cart · {checkedOn(cart.createdOn)}</div>
@@ -81,8 +80,7 @@ function SavedCart({ cart, clear }: { cart: Cart; clear: () => void }) {
         <strong className="shop-total">{money(cart.totalPaise)}</strong>
       </div>
       <p className="shop-subline">
-        {cart.locality} · {mode === 'demo' ? 'Sample prices' : 'Your recorded prices'} · Includes{' '}
-        {money(cart.feePaise)} in fees
+        {cart.locality} · Your recorded prices · Includes {money(cart.feePaise)} in fees
       </p>
       {!cart.current && (
         <p className="shop-warning" role="status">
@@ -98,7 +96,7 @@ function SavedCart({ cart, clear }: { cart: Cart; clear: () => void }) {
       </details>
       <div className="shop-cart-actions">
         <MerchantReview cart={cart} />
-        <button className="button secondary" onClick={() => downloadCart(cart, mode === 'demo')}>
+        <button className="button secondary" onClick={() => downloadCart(cart)}>
           <Download size={16} aria-hidden="true" />
           Download list
         </button>
@@ -205,7 +203,7 @@ const messages: Record<string, string> = {
 
 export default function Basket() {
   const {
-    state: { basket, plan, mode },
+    state: { basket, plan },
   } = useWorkspace();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -248,7 +246,7 @@ export default function Basket() {
         <div>
           <div className="kicker">
             <MapPin size={15} aria-hidden="true" />
-            {plan.locality || 'Set a locality'} · {mode === 'demo' ? 'Sample prices' : 'Your recorded prices'}
+            {plan.locality && plan.locality + ' · '}Your recorded prices
           </div>
           <h1>
             Shopping basket<span className="heading-dot">.</span>
@@ -284,7 +282,9 @@ export default function Basket() {
             store before buying.
           </p>
           {!plan.locality && (
-            <p className="shop-warning">Set a shopping locality in workspace settings to compare stores.</p>
+            <p className="shop-warning">
+              <a href="#/basket?settings=1">Set your grocery locality</a> to compare stores in the same area.
+            </p>
           )}
           {quotes.length ? (
             <div ref={comparisonList} className="shop-quotes panel">

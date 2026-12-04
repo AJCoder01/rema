@@ -187,41 +187,16 @@ p {
   align-items: center;
   gap: 12px;
 }
-.sample-tag,
 .personal-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
   font-size: 12px;
   font-weight: 650;
   color: #54604f;
   white-space: nowrap;
-}
-.sample-tag i {
-  width: 7px;
-  height: 7px;
-  border-radius: 100%;
-  background: #bf9025;
-}
-.personal-tag {
   max-width: 150px;
   text-overflow: ellipsis;
   overflow: hidden;
   display: block;
 }
-.start-plan-link {
-  background: transparent;
-  border: 0;
-  border-left: 1px solid var(--line);
-  padding: 7px 0 7px 12px;
-  color: var(--green);
-  font-weight: 700;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.start-plan-link:hover,
 .small-link:hover,
 .text-button:hover {
   text-decoration: underline;
@@ -741,6 +716,9 @@ p {
   align-items: center;
   gap: 5px;
 }
+.site-footer > span:nth-child(2) {
+  overflow-wrap: anywhere;
+}
 .site-footer b {
   font-weight: 400;
 }
@@ -844,7 +822,7 @@ body:has(dialog[open]) {
   font-weight: 450;
   color: var(--muted);
 }
-.field input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.field input:where(:not([type='checkbox'], [type='radio'], [type='file'])),
 .field select,
 .field textarea,
 .activity-select select {
@@ -872,7 +850,7 @@ body:has(dialog[open]) {
   padding-left: 12px;
   font-weight: 550;
 }
-.field .input-affix input:not([type='checkbox']) {
+.field .input-affix input {
   border: 0;
   min-height: 40px;
   padding-left: 7px;
@@ -961,12 +939,6 @@ body:has(dialog[open]) {
   }
   .header-inner .account-nav {
     gap: 5px;
-  }
-  .header-inner .start-plan-link {
-    padding-left: 5px;
-  }
-  .header-inner .start-plan-link svg {
-    display: none;
   }
 }
 .activity-layout {
@@ -1207,16 +1179,6 @@ body:has(dialog[open]) {
   .primary-nav {
     padding-bottom: 6px;
   }
-  .sample-tag,
-  .start-plan-link {
-    font-size: 11px;
-  }
-  .start-plan-link {
-    padding-left: 8px;
-  }
-  .sample-tag {
-    gap: 4px;
-  }
   .page-intro,
   .page-heading {
     align-items: flex-start;
@@ -1327,9 +1289,6 @@ body:has(dialog[open]) {
   }
 }
 @media (max-width: 355px) {
-  .sample-tag {
-    font-size: 10px;
-  }
   .account-nav {
     gap: 5px;
   }

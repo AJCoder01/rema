@@ -344,77 +344,8 @@ export function viewBasket(raw, context) {
   };
 }
 
-export function createBasket({ demo, today, pantry = [] }) {
-  const basket = { items: [], stores: [], cart: null };
-  if (!demo) return basket;
-  const riceStock = pantry.find((entry) => entry.name === 'Sona masoori rice');
-  const items = [
-    {
-      name: 'Sona masoori rice',
-      unit: 'g',
-      quantity: riceStock ? 2_200 : 1_200,
-      pantryItemId: riceStock?.id ?? null,
-    },
-    { name: 'Toor dal', unit: 'g', quantity: 500 },
-    { name: 'Plain curd', unit: 'g', quantity: 400 },
-    { name: 'Bananas', unit: 'pcs', quantity: 6 },
-  ].map((item) => ({ id: randomUUID(), allowedBrands: [], pantryItemId: null, ...item }));
-  const ago = (days) => new Date(Date.parse(today) - days * oneDay).toISOString().slice(0, 10);
-  // All shop names, brands, stock counts and rates here are illustrative.
-  const samples = [
-    {
-      name: 'Grove Provisions',
-      fee: 1800,
-      data: [
-        [0, 1000, 6800],
-        [0, 250, 1900],
-        [1, 500, 7800],
-        [2, 400, 3600],
-        [3, 6, 4200],
-      ],
-    },
-    {
-      name: 'Market Lane Grocers',
-      fee: 0,
-      data: [
-        [0, 500, 3500],
-        [0, 1000, 7400],
-        [1, 500, 8600],
-        [2, 200, 2000],
-        [3, 3, 2400],
-      ],
-    },
-    {
-      name: 'Rain Tree Stores',
-      fee: 1000,
-      data: [
-        [0, 1000, 6600],
-        [1, 500, 7300],
-        [2, 400, 3500],
-        [3, 6, 4100],
-      ],
-    },
-  ];
-  basket.items = items;
-  basket.stores = samples.map((sample, index) => ({
-    id: randomUUID(),
-    name: sample.name,
-    locality: 'Bengaluru',
-    feePaise: sample.fee,
-    feeObservedOn: ago(index),
-    merchantHost: null,
-    offers: sample.data.map(([which, packSize, pricePaise]) => ({
-      id: randomUUID(),
-      itemId: items[which].id,
-      brand: which === 3 ? 'Loose' : 'House label',
-      packSize,
-      pricePaise,
-      availablePacks: 8,
-      observedOn: ago(index === 2 && which === 3 ? 10 : index),
-      variantId: null,
-    })),
-  }));
-  return basket;
+export function createBasket() {
+  return { items: [], stores: [], cart: null };
 }
 
 function saveItem(raw, input, context) {

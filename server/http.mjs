@@ -1,5 +1,5 @@
 import { openStore, sessionSeconds } from './store.mjs';
-import { currentDay, previewOuting, problem, summarize, viewWorkspace } from './planner.mjs';
+import { currentDay, hasPreviousData, previewOuting, problem, summarize, viewWorkspace } from './planner.mjs';
 import { proteinOptions } from './basket.mjs';
 
 const cookieName = 'rema_workspace';
@@ -57,9 +57,16 @@ export function createApi({ databasePath, clock = Date.now, publicOrigin }) {
         const today = currentDay(now);
         if (req.method === 'GET' && path === '/api/state') {
           const state = store.read(token, now);
-          const session = state ? { state, token } : store.start(today, now);
+          const session = state ? { state, token } : store.start(now);
           setCookie(session.token, sessionSeconds);
           res.end(JSON.stringify(viewWorkspace(session.state, today)));
+          return true;
+        }
+        if (req.method === 'GET' && path === '/api/previous-workspace') {
+          const state = store.read(token, now);
+          if (!state || !hasPreviousData(state)) throw problem(404, 'No previous workspace to download.');
+          res.setHeader('Content-Disposition', 'attachment; filename="rema-previous-workspace.json"');
+          res.end(JSON.stringify(state, null, 2));
           return true;
         }
         const source = req.headers.origin;

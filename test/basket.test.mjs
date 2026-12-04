@@ -11,7 +11,7 @@ function setup() {
     plan: { locality: 'South End' },
     summary: { groceryLeftPaise: 10_000 },
   };
-  const basket = createBasket({ demo: false, today });
+  const basket = createBasket();
   const act = (action, input) => applyBasketAction(basket, 'basket.' + action, input, context);
   function item(fields = {}) {
     act('item.save', { name: 'Rice', unit: 'g', quantity: 500, ...fields });
@@ -42,18 +42,19 @@ function setup() {
   return { act, context, item, store, offer, view: () => viewBasket(basket, context) };
 }
 
-test('a personal basket starts empty and a sample has both complete and stale quotes', () => {
-  const { context, view } = setup();
+test('a basket starts empty and only complete, current quotes qualify', () => {
+  const { item, store, offer, view } = setup();
   assert.deepEqual(view().items, []);
   assert.deepEqual(view().stores, []);
+  assert.deepEqual(view().lowestStoreIds, []);
   assert.equal(view().cart, null);
-  const sample = viewBasket(createBasket({ demo: true, today }), {
-    ...context,
-    plan: { locality: 'Bengaluru' },
-  });
-  assert.ok(sample.comparableStoreCount >= 2);
-  assert.ok(sample.comparisons.some((store) => store.lines.some((line) => /refresh/i.test(line.issue))));
-  assert.equal(sample.cart, null);
+  const rice = item();
+  offer(store(), rice);
+  offer(store({ name: 'Second' }), rice);
+  offer(store({ name: 'Older' }), rice, { observedOn: '2026-02-20' });
+  assert.equal(view().comparableStoreCount, 2);
+  assert.match(view().comparisons[2].lines[0].issue, /refresh/i);
+  assert.equal(view().cart, null);
 });
 
 test('the least expensive in-stock pack mix agrees with exhaustive enumeration', () => {
@@ -262,18 +263,18 @@ test('editing quantities preserves quotes while changing the product or removing
   assert.equal(shop.offers.length, 0);
 });
 
-test('downloaded lists show sample provenance, pack counts, fees, dates and outdated status', () => {
+test('downloaded lists show price provenance, pack counts, fees, dates and outdated status', () => {
   const { act, item, store, offer, view } = setup();
   const rice = item({ quantity: 900 });
   const shop = store({ feePaise: 125 });
   offer(shop, rice, { availablePacks: 2, brand: 'House label' });
   act('cart.build', { storeId: shop.id });
-  const text = cartText(view().cart, true);
-  assert.match(text, /Sample prices/);
+  const text = cartText(view().cart);
+  assert.match(text, /Your recorded prices/);
   assert.match(text, /2 × 500 g · House label/);
   assert.match(text, /Fees ₹1.25/);
   assert.match(text, /Estimated total ₹51.25/);
   assert.match(text, /2026/);
   act('item.remove', { id: rice.id });
-  assert.match(cartText(view().cart, false), /Outdated cart/);
+  assert.match(cartText(view().cart), /Outdated cart/);
 });

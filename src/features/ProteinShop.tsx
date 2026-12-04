@@ -124,10 +124,11 @@ export default function ProteinShop() {
       <h2>Price a protein goal</h2>
       <p>
         See what it costs to cover a protein gap with one labelled food, alongside the rest of your basket.
+        {!choices.length && ' Add a brand and price for a pack measured in grams to start.'}
       </p>
       {!choices.length ? (
         <a className="small-link" href="#/basket">
-          Add a named brand and a pack price in grams <ArrowRight size={15} />
+          Add a priced pack in Basket <ArrowRight size={15} aria-hidden="true" />
         </a>
       ) : (
         <>
@@ -189,10 +190,8 @@ export default function ProteinShop() {
             </button>
           </form>
           <small>
-            Use a label that matches the quoted packs. The target can cover any number of days.{' '}
-            {state.mode === 'demo'
-              ? 'Prices and brands in this sample are illustrative.'
-              : 'Prices come from your store quotes.'}
+            Use a label that matches the quoted packs. The target can cover any number of days. Prices come
+            from your store quotes.
           </small>
           {error && (
             <p role="alert" className="form-error">

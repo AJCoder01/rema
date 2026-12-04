@@ -130,7 +130,7 @@ function StoreFields({ store }: { store?: Store }) {
           onChange={(e) => setName(e.target.value)}
           maxLength={80}
           required
-          placeholder="e.g. Grove Provisions…"
+          placeholder="Store name…"
         />
       </label>
       <label className="field">
@@ -439,7 +439,7 @@ export default function BasketDialog({
   onSaved: (action: string, basket: BasketView) => void;
 }) {
   const {
-    state: { basket, mode },
+    state: { basket },
     run,
   } = useWorkspace();
   const [busy, setBusy] = useState(false);
@@ -496,8 +496,7 @@ export default function BasketDialog({
             (quote?.eligible ? (
               <>
                 <p className="form-intro">
-                  <strong>{quote.storeName}</strong> · {quote.locality} ·{' '}
-                  {mode === 'demo' ? 'Sample prices' : 'Your prices'}
+                  <strong>{quote.storeName}</strong> · {quote.locality} · Your prices
                 </p>
                 <Receipt quote={quote} />
                 <p className="form-intro">

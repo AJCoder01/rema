@@ -67,10 +67,6 @@ function day(value, label, { earliest, latest } = {}) {
   return value;
 }
 
-function shiftDay(date, offset) {
-  return new Date(Date.parse(date) + offset * dayMs).toISOString().slice(0, 10);
-}
-
 function readPlan(input, today) {
   return {
     name: text(input.name, 'plan name'),
@@ -96,90 +92,22 @@ function pantryItem(input) {
   };
 }
 
-export function createWorkspace(today) {
-  const workspace = {
-    workspaceId: randomUUID(),
-    version: 1,
-    mode: 'demo',
-    plan: {
-      name: 'Ananya',
-      locality: 'Bengaluru',
-      endDate: shiftDay(today, 14),
-      openingPaise: 1_280_000,
-      groceryPaise: 360_000,
-      billsPaise: 220_000,
-      reservePaise: 150_000,
-      proteinGoalG: 45,
-    },
-    expenses: [
-      {
-        id: randomUUID(),
-        title: 'Neighbourhood grocery shop',
-        category: 'grocery',
-        amountPaise: 90_000,
-        date: shiftDay(today, -1),
-      },
-      {
-        id: randomUUID(),
-        title: 'Coffee with Asha',
-        category: 'outing',
-        amountPaise: 24_000,
-        date: shiftDay(today, -2),
-      },
-      {
-        id: randomUUID(),
-        title: 'Metro card recharge',
-        category: 'other',
-        amountPaise: 35_000,
-        date: shiftDay(today, -3),
-      },
-      {
-        id: randomUUID(),
-        title: 'Phone bill',
-        category: 'bills',
-        amountPaise: 49_900,
-        date: shiftDay(today, -4),
-      },
-    ],
-    outings: [
-      {
-        id: randomUUID(),
-        title: 'Dosa with friends',
-        venue: 'Basavanagudi',
-        foodPaise: 42_000,
-        travelPaise: 8_000,
-        date: shiftDay(today, 2),
-        status: 'planned',
-      },
-      {
-        id: randomUUID(),
-        title: 'Picnic at Cubbon Park',
-        venue: 'Cubbon Park',
-        foodPaise: 25_000,
-        travelPaise: 6_000,
-        date: shiftDay(today, 5),
-        status: 'planned',
-      },
-    ],
-    pantry: [
-      { id: randomUUID(), name: 'Greek yogurt', quantityG: 400, servingG: 150, proteinPer100G: 8 },
-      { id: randomUUID(), name: 'Rolled oats', quantityG: 500, servingG: 40, proteinPer100G: 12 },
-      { id: randomUUID(), name: 'Toor dal', quantityG: 600, servingG: 50, proteinPer100G: 21 },
-      { id: randomUUID(), name: 'Sona masoori rice', quantityG: 1000, servingG: 75, proteinPer100G: null },
-    ],
-    consumption: [],
-  };
-  for (const [index, quantityG] of [
-    [0, 150],
-    [1, 40],
-  ]) {
-    workspace.consumption.push(portion(workspace.pantry[index], quantityG, today));
-  }
-  workspace.basket = createBasket({ demo: true, today, pantry: workspace.pantry });
-  return workspace;
+export function createWorkspace() {
+  return { workspaceId: randomUUID(), version: 1, mode: 'setup' };
+}
+
+// Older versions let people edit the built-in example. Keep those edits exportable
+// until the owner explicitly replaces them, without mixing them into a new plan.
+export function hasPreviousData(state) {
+  return state.mode === 'demo' && state.version > 1;
+}
+
+function requirePlan(state) {
+  if (state.mode !== 'personal') throw problem(409, 'Start your plan before using the daybook.');
 }
 
 export function summarize(state, today) {
+  requirePlan(state);
   let spentPaise = 0;
   let grocerySpent = 0;
   let billsSpent = 0;
@@ -227,11 +155,14 @@ function basketContext(state, today) {
     pantry: state.pantry,
     plan: state.plan,
     summary: summarize(state, today),
-    mode: state.mode,
   };
 }
 
 export function viewWorkspace(state, today) {
+  if (state.mode !== 'personal') {
+    const { workspaceId, version } = state;
+    return { workspaceId, version, today, mode: 'setup', hasPreviousData: hasPreviousData(state) };
+  }
   const context = basketContext(state, today);
   let protein = 0;
   let unknownPortions = 0;
@@ -252,6 +183,7 @@ export function viewWorkspace(state, today) {
 }
 
 export function previewOuting(state, input, today) {
+  requirePlan(state);
   record(input, 'preview');
   if (state.plan.endDate < today)
     throw problem(409, 'Extend your spending period before previewing a new outing.');
@@ -335,10 +267,13 @@ function recordShop(state, input, today) {
 
 export function applyAction(state, action, input, today) {
   record(input, 'action');
+  if (action !== 'plan.start') requirePlan(state);
   switch (action) {
     case 'plan.start': {
-      if (state.mode !== 'demo')
+      if (state.mode !== 'setup' && state.mode !== 'demo')
         throw problem(409, 'Your personal plan is already active. Use the plan settings to edit it.');
+      if (hasPreviousData(state) && input.replacePrevious !== true)
+        throw problem(409, 'Confirm that you want to replace the previous workspace.');
       const plan = readPlan(input, today);
       Object.assign(state, {
         mode: 'personal',
@@ -347,7 +282,7 @@ export function applyAction(state, action, input, today) {
         outings: [],
         pantry: [],
         consumption: [],
-        basket: createBasket({ demo: false, today }),
+        basket: createBasket(),
       });
       return;
     }

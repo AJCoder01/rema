@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { chromium } from 'playwright';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { chromium, firefox, webkit } from 'playwright';
 
-let app, origin, browser;
+let app, origin, browser, dir, databasePath;
 before(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'rema-browser-'));
+  databasePath = join(dir, 'test.sqlite');
   app = spawn(process.execPath, ['scripts/serve.mjs'], {
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', REMA_DB_PATH: ':memory:', REMA_PUBLIC_ORIGIN: '' },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', REMA_DB_PATH: databasePath, REMA_PUBLIC_ORIGIN: '' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   for await (const line of createInterface({ input: app.stdout })) {
@@ -19,13 +26,22 @@ before(async () => {
   }
   assert.ok(origin, 'The production server should start');
   const installedChrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
-  browser = await chromium.launch({
-    channel: process.env.REMA_BROWSER_CHANNEL || (installedChrome ? 'chrome' : undefined),
-  });
+  const engine = process.env.REMA_BROWSER || 'chromium';
+  assert.ok(['chromium', 'firefox', 'webkit'].includes(engine), 'Choose chromium, firefox or webkit');
+  const channel = process.env.REMA_BROWSER_CHANNEL ?? (installedChrome ? 'chrome' : undefined);
+  const browserType = { chromium, firefox, webkit }[engine];
+  browser = await browserType.launch(
+    engine === 'chromium' && channel ? { channel } : {},
+  );
 });
 after(async () => {
   await browser?.close();
-  app?.kill();
+  if (app && app.exitCode === null && app.signalCode === null) {
+    const exited = once(app, 'exit');
+    app.kill();
+    await exited;
+  }
+  if (dir) await rm(dir, { recursive: true, force: true });
 });
 
 async function visit(t, width = 1280) {
@@ -43,7 +59,7 @@ async function visit(t, width = 1280) {
     assert.deepEqual(errors, []);
   });
   await page.goto(origin);
-  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+  await page.getByRole('heading', { name: 'Start your daybook.' }).waitFor();
   return page;
 }
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -53,8 +69,55 @@ async function state(page) {
   return (await page.request.get(origin + '/api/state')).json();
 }
 
+async function start(page, { opening = '4100', grocery = '', locality = '' } = {}) {
+  await field(page, 'opening').fill(opening);
+  await field(page, 'endDate').fill((await state(page)).today);
+  if (grocery) await field(page, 'grocery').fill(grocery);
+  if (locality) {
+    await page.getByText('Plan name, locality and protein goal').click();
+    await field(page, 'locality').fill(locality);
+  }
+  await button(page, 'Review my plan').click();
+  await button(page, 'Start my plan').click();
+  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+}
+
+async function addQuote(page, { item, quantity, store, size, price, brand, merchant = false }) {
+  await link(page, 'Basket').click();
+  await button(page, 'Add item').click();
+  await field(page, 'name').fill(item);
+  await field(page, 'quantity').fill(quantity);
+  await button(page, 'Save item').click();
+  await button(page, 'Add store').click();
+  await field(page, 'name').fill(store);
+  await field(page, 'fee').fill('15');
+  if (merchant) await field(page, 'host').fill('example.myshopify.com');
+  await button(page, 'Save store').click();
+  await button(page, 'Add pack price for ' + item + ' at ' + store).click();
+  await field(page, 'brand').fill(brand);
+  await field(page, 'size').fill(size);
+  await field(page, 'price').fill(price);
+  await field(page, 'stock').fill('3');
+  if (merchant) await field(page, 'variant').fill('123456');
+  await button(page, 'Save pack price').click();
+  await button(page, 'Build cart at ' + store).waitFor();
+}
+
+async function fits(page, screen) {
+  for (const width of [320, 375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      true,
+      screen + ' at ' + width + 'px',
+    );
+  }
+}
+
 test('a dinner preview, final bill and later correction persist across reload', async (t) => {
   const page = await visit(t);
+  await start(page);
   await link(page, 'Check an outing').click();
   await field(page, 'venue').fill('Friday supper');
   await field(page, 'food').fill('5000');
@@ -65,6 +128,8 @@ test('a dinner preview, final bill and later correction persist across reload', 
   await page.getByText('Yes, this fits your plan.').waitFor();
   await button(page, 'Plan this outing').click();
   const row = page.locator('article').filter({ hasText: 'Friday supper' });
+  await button(row, 'Record cost').waitFor();
+  await fits(page, 'Planned outing');
   await button(row, 'Record cost').click();
   await field(page, 'paid').fill('687.50');
   await button(page, 'Record actual cost').click();
@@ -78,11 +143,18 @@ test('a dinner preview, final bill and later correction persist across reload', 
   await page.reload();
   await button(page, 'Edit Friday supper').waitFor();
   assert.equal((await state(page)).summary.availablePaise, 342000);
+  await fits(page, 'Recorded spending');
 });
 
 test('a phone shopper reads a label locally, confirms a swap and logs only the eaten portion', async (t) => {
   const page = await visit(t, 390);
-  await link(page, 'Pantry').click();
+  await start(page, { opening: '5000', grocery: '2700' });
+  await link(page, 'Add a pantry item').click();
+  await field(page, 'name').fill('Greek yogurt');
+  await field(page, 'quantityG').fill('400');
+  await field(page, 'servingG').fill('150');
+  await field(page, 'protein').fill('8');
+  await button(page.getByRole('dialog'), 'Add item').click();
   await button(page, 'Swap Greek yogurt').click();
   await field(page, 'name').fill('Regular yogurt');
   await field(page, 'quantityG').fill('500');
@@ -110,68 +182,110 @@ test('a phone shopper reads a label locally, confirms a swap and logs only the e
   await field(page, 'amount').fill('48');
   await button(page, 'Confirm swap').click();
   await button(page, 'Log portion of Regular yogurt').click();
-  assert.equal((await state(page)).nutritionToday.knownProteinG, 16.8);
+  assert.equal((await state(page)).nutritionToday.knownProteinG, 0);
   await button(page, 'Log portion').click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   const next = await state(page);
-  assert.equal(next.nutritionToday.knownProteinG, 22.8);
+  assert.equal(next.nutritionToday.knownProteinG, 6);
   assert.equal(next.summary.groceryLeftPaise, 265200);
   assert.equal(next.pantry[0].quantityG, 350);
+  await fits(page, 'Pantry with stock and a logged portion');
 });
 
 test('compare protein outcomes, save one cart, download it and record a weighed purchase', async (t) => {
   const page = await visit(t);
-  await link(page, 'Pantry').click();
+  await start(page, { grocery: '75', locality: 'West' });
+  await addQuote(page, {
+    item: 'Plain curd',
+    quantity: '400',
+    store: 'Local dairy',
+    size: '400',
+    price: '36',
+    brand: 'House label',
+  });
+  await link(page.getByRole('navigation'), 'Pantry').click();
   const options = page.locator('.protein-shop');
   await options.getByLabel('Product and brand').selectOption({ label: 'Plain curd · House label' });
   await options.getByLabel('Label protein per 100 g').fill('4');
   await options.getByLabel('Protein to buy (g)').fill('30');
   await button(options, 'Compare options').click();
   await button(options, 'Use this list').last().click();
-  await button(page, 'Build cart at Grove Provisions').click();
+  await button(page, 'Build cart at Local dairy').click();
   await button(page, 'Save cart').click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     button(page, 'Download list').click(),
   ]);
   assert.match(download.suggestedFilename(), /\.txt$/);
+  const receipt = await readFile(await download.path(), 'utf8');
+  assert.match(receipt, /Your recorded prices/);
+  assert.match(receipt, /2 × 400 g/);
+  assert.match(receipt, /Estimated total ₹87/);
   await page.reload();
+  await button(page, 'Record purchase').waitFor();
+  await fits(page, 'Saved grocery cart');
   await button(page, 'Record purchase').click();
-  await field(page, 'amount').fill('301');
+  await field(page, 'amount').fill('90');
   await page.getByRole('dialog').getByLabel('Plain curd').selectOption('new');
   await button(page, 'Save final bill').click();
-  await button(page, 'Edit Grove Provisions').waitFor();
+  await button(page, 'Edit Local dairy').waitFor();
   const current = await state(page);
   assert.equal(current.basket.cart, null);
   assert.equal(current.pantry.at(-1).quantityG, 800);
-  assert.equal(current.expenses[0].amountPaise, 30100);
+  assert.equal(current.expenses[0].amountPaise, 9000);
 });
 
 test('start a clean plan, go back during review, persist, export and erase', async (t) => {
   const page = await visit(t, 375);
-  await button(page, 'Start my plan').click();
+  const initial = await state(page);
+  assert.equal(initial.mode, 'setup');
+  for (const name of ['opening', 'endDate', 'grocery', 'bills', 'reserve', 'name', 'locality', 'protein'])
+    assert.equal(await field(page, name).inputValue(), '');
   await field(page, 'opening').fill('5500');
+  await field(page, 'endDate').fill(initial.today);
   await field(page, 'grocery').fill('1800');
   await button(page, 'Review my plan').click();
   await button(page, 'Go back').click();
   assert.equal(await field(page, 'opening').inputValue(), '5500');
   await button(page, 'Review my plan').click();
-  await button(page, 'Start personal plan').click();
+  await button(page, 'Start my plan').click();
   await page.getByText('My plan', { exact: true }).waitFor();
   await page.reload();
   assert.equal((await state(page)).summary.availablePaise, 370000);
   assert.equal((await state(page)).basket.stores.length, 0);
   await page.locator('header').getByRole('button', { name: 'Workspace settings' }).click();
   await button(page, 'Your data').click();
-  await Promise.all([page.waitForEvent('download'), button(page, 'Download my data').click()]);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    button(page, 'Download my data').click(),
+  ]);
+  const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
+  assert.deepEqual(exported, await state(page));
+  assert.equal(exported.plan.locality, '');
+  assert.equal(exported.plan.proteinGoalG, null);
+  assert.deepEqual(exported.expenses, []);
+  assert.deepEqual(exported.pantry, []);
+  assert.deepEqual(exported.outings, []);
   await button(page, 'Erase this workspace').click();
   await button(page, 'Erase workspace').click();
-  await button(page, 'Start my plan').waitFor();
-  assert.equal((await state(page)).mode, 'demo');
+  await button(page, 'Review my plan').waitFor();
+  await page.reload();
+  assert.equal(await field(page, 'opening').inputValue(), '');
+  const erased = await state(page);
+  assert.equal(erased.mode, 'setup');
+  assert.notEqual(erased.workspaceId, initial.workspaceId);
+  assert.equal(erased.hasPreviousData, false);
 });
 
 test('a stale edit cannot overwrite a newer bill from another tab', async (t) => {
   const page = await visit(t);
+  await start(page);
+  await button(page, 'Add expense').click();
+  await field(page, 'title').fill('Phone bill');
+  await field(page, 'amount').fill('499');
+  await page.locator('select[name="category"]').selectOption('bills');
+  await button(page, 'Save expense').click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await link(page, 'Activity').click();
   const second = await page.context().newPage();
   await second.goto(origin + '/#/activity');
@@ -189,34 +303,30 @@ test('a stale edit cannot overwrite a newer bill from another tab', async (t) =>
 
 test('a personal shopper enters a store quote and reviews the exact merchant cart link', async (t) => {
   const page = await visit(t, 390);
-  await button(page, 'Start my plan').click();
-  await field(page, 'opening').fill('1000');
-  await field(page, 'grocery').fill('300');
-  await button(page, 'Review my plan').click();
-  await button(page, 'Start personal plan').click();
-  await page.getByText('My plan', { exact: true }).waitFor();
+  await start(page, { opening: '1000', grocery: '300' });
   await link(page, 'Basket').click();
-  await button(page, 'Add item').click();
-  await field(page, 'name').fill('Oats');
-  await field(page, 'quantity').fill('700');
-  await button(page, 'Save item').click();
-  await button(page, 'Add store').click();
-  await field(page, 'name').fill('Test grocer');
-  await field(page, 'fee').fill('15');
-  await field(page, 'host').fill('example.myshopify.com');
-  await button(page, 'Save store').click();
-  await button(page, 'Add pack price for Oats at Test grocer').click();
-  await field(page, 'brand').fill('Plain');
-  await field(page, 'size').fill('400');
-  await field(page, 'price').fill('80');
-  await field(page, 'stock').fill('3');
-  await field(page, 'variant').fill('123456');
-  await button(page, 'Save pack price').click();
+  await link(page, 'Set your grocery locality').click();
+  await field(page, 'locality').fill('North');
+  await button(page, 'Save changes').click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  assert.equal(new URL(page.url()).hash, '#/basket');
+  await addQuote(page, {
+    item: 'Oats',
+    quantity: '700',
+    store: 'Test grocer',
+    size: '400',
+    price: '80',
+    brand: 'Plain',
+    merchant: true,
+  });
   await button(page, 'Build cart at Test grocer').click();
   await button(page, 'Save cart').click();
   await button(page, 'Review at store').click();
   const handoff = link(page, 'Open store');
-  assert.equal(await handoff.getAttribute('href'), 'https://example.myshopify.com/cart/123456:2?storefront=true');
+  assert.equal(
+    await handoff.getAttribute('href'),
+    'https://example.myshopify.com/cart/123456:2?storefront=true',
+  );
   const current = await state(page);
   assert.equal(current.basket.cart.totalPaise, 17500);
   assert.equal(current.expenses.length, 0);
@@ -224,6 +334,8 @@ test('a personal shopper enters a store quote and reviews the exact merchant car
 
 test('every main screen fits narrow phones and desktop widths', async (t) => {
   const page = await visit(t);
+  await fits(page, 'Setup');
+  await start(page);
   for (const [name, heading] of [
     ['Daybook', 'Your daybook.'],
     ['Outings', 'Outings.'],
@@ -233,13 +345,152 @@ test('every main screen fits narrow phones and desktop widths', async (t) => {
   ]) {
     await link(page, name).click();
     await page.getByRole('heading', { level: 1, name: heading }).waitFor();
-    for (const width of [320, 375, 768, 1440]) {
-      await page.setViewportSize({ width, height: 844 });
-      assert.equal(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        true,
-        name + ' at ' + width + 'px',
-      );
-    }
+    await fits(page, name);
   }
+});
+
+test('setup validates required fields, preserves a shortfall and works from the keyboard', async (t) => {
+  const page = await visit(t, 320);
+  await button(page, 'Review my plan').click();
+  assert.equal(await field(page, 'opening').evaluate((input) => input.validity.valueMissing), true);
+  await field(page, 'opening').fill('0');
+  await field(page, 'endDate').fill((await state(page)).today);
+  await field(page, 'bills').fill('10.05');
+  await button(page, 'Review my plan').press('Enter');
+  await page.getByText('Gap to cover').waitFor();
+  await page.getByText('₹10.05', { exact: true }).last().waitFor();
+  assert.equal(await page.locator(':focus').getAttribute('id'), 'setup-title');
+  await fits(page, 'Review');
+  await button(page, 'Go back').press('Enter');
+  assert.ok(await button(page, 'Review my plan').evaluate((node) => node === document.activeElement));
+  await button(page, 'Review my plan').press('Enter');
+  await button(page, 'Start my plan').press('Enter');
+  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+  assert.equal((await state(page)).summary.shortfallPaise, 1005);
+});
+
+test('a lost setup response retries once without creating a second plan', async (t) => {
+  const page = await visit(t);
+  const ids = [];
+  await page.route('**/api/actions/plan.start', async (route) => {
+    ids.push(route.request().postDataJSON().requestId);
+    if (ids.length === 1) {
+      const saved = await route.fetch();
+      assert.equal(saved.status(), 200);
+      await route.abort();
+    } else await route.continue();
+  });
+  await start(page);
+  assert.equal(ids.length, 2);
+  assert.equal(ids[0], ids[1]);
+  assert.equal((await state(page)).version, 2);
+});
+
+test('a second setup tab cannot replace an active plan', async (t) => {
+  const page = await visit(t);
+  await field(page, 'opening').fill('1200');
+  await field(page, 'endDate').fill((await state(page)).today);
+  await button(page, 'Review my plan').click();
+  const second = await page.context().newPage();
+  await second.goto(origin);
+  await start(second, { opening: '730.25' });
+  await button(page, 'Start my plan').click();
+  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+  assert.equal((await state(page)).plan.openingPaise, 73025);
+});
+
+test('invalid dates and collapsed preferences cannot break or silently block setup', async (t) => {
+  const page = await visit(t);
+  await field(page, 'opening').fill('100');
+  assert.equal(await field(page, 'endDate').getAttribute('max'), '9999-12-31');
+  await field(page, 'endDate').fill((await state(page)).today);
+  const preferences = page.getByText('Plan name, locality and protein goal');
+  await preferences.click();
+  await field(page, 'protein').fill('0');
+  await preferences.click();
+  await button(page, 'Review my plan').click();
+  assert.ok(await field(page, 'protein').isVisible());
+  await field(page, 'protein').fill('42.5');
+  await button(page, 'Review my plan').click();
+  await button(page, 'Start my plan').click();
+  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+  assert.equal((await state(page)).plan.proteinGoalG, 42.5);
+});
+
+test('a small phone opens a new plan at the top of the daybook, even from an old bookmark', async (t) => {
+  const page = await visit(t, 320);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(origin + '/#/basket');
+  await start(page);
+  await page.waitForFunction(() => document.activeElement?.id === 'main-content');
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  assert.equal(new URL(page.url()).hash, '#/today');
+});
+
+test('confirmed erasure clears the screen even when loading the next workspace fails', async (t) => {
+  const page = await visit(t);
+  await start(page);
+  await page.locator('header').getByRole('button', { name: 'Workspace settings' }).click();
+  await button(page, 'Your data').click();
+  await button(page, 'Erase this workspace').click();
+  await page.route('**/api/state', (route) => route.abort(), { times: 1 });
+  await button(page, 'Erase workspace').click();
+  await page.getByText(/erased. Reconnect/).waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await page.getByRole('navigation').count(), 0);
+  await button(page, 'Try again').click();
+  await button(page, 'Review my plan').waitFor();
+  assert.equal((await state(page)).mode, 'setup');
+});
+
+test('previous edits can be downloaded before setup and replacement requires confirmation', async (t) => {
+  const page = await visit(t, 375);
+  const initial = await state(page);
+  const previous = {
+    workspaceId: initial.workspaceId,
+    version: 2,
+    mode: 'demo',
+    expenses: [{ title: 'Previous entry', amountPaise: 100 }],
+  };
+  // Recreate an old record in this test's disposable database, then reopen it normally.
+  const db = new DatabaseSync(databasePath);
+  try {
+    db.prepare(
+      "UPDATE workspaces SET state_json = ? WHERE json_extract(state_json, '$.workspaceId') = ?",
+    ).run(JSON.stringify(previous), initial.workspaceId);
+  } finally {
+    db.close();
+  }
+  await page.reload();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    link(page, 'Download previous records').click(),
+  ]);
+  assert.deepEqual(JSON.parse(await readFile(await download.path(), 'utf8')), previous);
+  await field(page, 'opening').fill('500');
+  await field(page, 'endDate').fill(initial.today);
+  await button(page, 'Review my plan').click();
+  await button(page, 'Start my plan').click();
+  assert.equal((await state(page)).mode, 'setup');
+  await page.getByRole('checkbox', { name: /Permanently replace/ }).check();
+  await button(page, 'Start my plan').click();
+  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+  assert.deepEqual((await state(page)).expenses, []);
+  assert.equal((await page.request.get(origin + '/api/previous-workspace')).status(), 404);
+});
+
+test('an outing without a venue never borrows the shopping locality', async (t) => {
+  const page = await visit(t);
+  await start(page, { locality: 'Market district' });
+  await link(page, 'Check an outing').click();
+  await field(page, 'food').fill('50');
+  await page.getByText('Keep extra for each day or name this outing').click();
+  await field(page, 'title').fill('Lunch');
+  await button(page, 'Plan this outing').click();
+  await button(page, 'Record cost').waitFor();
+  assert.doesNotMatch(await page.locator('article').innerText(), /Market district/);
+  await link(page, 'Daybook').click();
+  await page.getByText('Lunch', { exact: true }).waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), /Market district/);
+  await fits(page, 'Daybook with a planned outing');
 });

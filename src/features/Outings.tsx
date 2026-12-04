@@ -427,8 +427,13 @@ export default function Outings() {
             <div className="row-body">
               <strong>{o.title}</strong>
               <small>
-                <MapPin size={13} />
-                {o.venue || state.plan.locality} · {money(o.foodPaise)} bill + {money(o.travelPaise)} travel
+                {o.venue && (
+                  <>
+                    <MapPin size={13} aria-hidden="true" />
+                    {o.venue} ·{' '}
+                  </>
+                )}
+                {money(o.foodPaise)} bill + {money(o.travelPaise)} travel
               </small>
             </div>
             <div className="outing-actions">

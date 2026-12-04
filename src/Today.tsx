@@ -123,7 +123,6 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
     .sort((a, b) => a.date.localeCompare(b.date));
   const costs = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   const best = basket.comparisons.find((c) => c.storeId === basket.lowestStoreIds[0]);
-  const local = state.plan.locality;
   const pantry = state.pantry.filter((item) => item.quantityG > 0);
   return (
     <>
@@ -160,7 +159,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
           <img
             className="hero-photo"
             src="/images/bengaluru-dosa.webp"
-            alt="Masala dosa, chutney and filter coffee at a Bengaluru café"
+            alt="Masala dosa, chutney and filter coffee"
             width="1120"
             height="747"
             fetchPriority="high"
@@ -195,10 +194,12 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
                     </span>
                     <span className="row-body">
                       <strong>{o.title}</strong>
-                      <small>
-                        <MapPin size={12} />
-                        {o.venue || local}
-                      </small>
+                      {o.venue && (
+                        <small>
+                          <MapPin size={12} aria-hidden="true" />
+                          {o.venue}
+                        </small>
+                      )}
                     </span>
                     <span className="row-value">
                       {money(o.foodPaise + o.travelPaise)}
@@ -214,7 +215,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
               <CalendarDays />
               <p>Your next outing can start with a spending check.</p>
               <a href="#/outings?new=1">
-                Check an outing <ArrowRight size={14} />
+                Plan an outing <ArrowRight size={14} />
               </a>
             </div>
           )}
@@ -291,9 +292,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
                 ? 'Your cart at ' + basket.cart.storeName + ' totals ' + money(basket.cart.totalPaise) + '.'
                 : 'Your saved cart needs another look. Check quantities and current quotes.'
               : best?.totalPaise != null
-                ? 'The lowest complete ' +
-                  (state.mode === 'demo' ? 'sample ' : '') +
-                  'quote is ' +
+                ? 'The lowest complete quote is ' +
                   money(best.totalPaise) +
                   ' for ' +
                   best.lines.length +

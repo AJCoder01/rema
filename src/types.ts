@@ -50,11 +50,18 @@ export interface PantryItem {
   servingG: number;
   proteinPer100G: number | null;
 }
-export interface WorkspaceState {
+interface WorkspaceIdentity {
   workspaceId: string;
   version: number;
-  mode: 'demo' | 'personal';
   today: string;
+}
+export interface SetupState extends WorkspaceIdentity {
+  mode: 'setup';
+  hasPreviousData: boolean;
+}
+export type DaybookState = SetupState | WorkspaceState;
+export interface WorkspaceState extends WorkspaceIdentity {
+  mode: 'personal';
   plan: Plan;
   summary: Summary;
   expenses: Expense[];

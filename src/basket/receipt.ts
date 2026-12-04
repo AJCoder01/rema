@@ -21,10 +21,10 @@ export function packLabel(pack: Pack, unit: Unit) {
   );
 }
 
-export function cartText(cart: Cart, demo: boolean) {
+export function cartText(cart: Cart) {
   return [
     cart.storeName + ' · ' + cart.locality,
-    'Saved ' + checkedOn(cart.createdOn) + ' · ' + (demo ? 'Sample prices' : 'Your recorded prices'),
+    'Saved ' + checkedOn(cart.createdOn) + ' · Your recorded prices',
     cart.current
       ? 'Check prices and stock at the store.'
       : 'Outdated cart. Check the latest quote before shopping.',
@@ -43,8 +43,8 @@ export function cartText(cart: Cart, demo: boolean) {
   ].join('\n');
 }
 
-export function downloadCart(cart: Cart, demo: boolean) {
-  const text = cartText(cart, demo);
+export function downloadCart(cart: Cart) {
+  const text = cartText(cart);
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;

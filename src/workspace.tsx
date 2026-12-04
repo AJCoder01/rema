@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { WorkspaceState } from './types';
+import type { DaybookState, WorkspaceState } from './types';
+import Setup from './components/Setup';
 
 export class RequestError extends Error {
   status: number;
@@ -24,7 +25,8 @@ export async function api<T>(url: string, options?: RequestInit): Promise<T> {
 interface WorkspaceContext {
   state: WorkspaceState;
   run: (action: string, payload: object) => Promise<WorkspaceState>;
-  refresh: () => Promise<WorkspaceState>;
+  refresh: () => Promise<DaybookState>;
+  erase: () => Promise<void>;
 }
 const Context = createContext<WorkspaceContext | null>(null);
 export function useWorkspace(): WorkspaceContext {
@@ -33,14 +35,17 @@ export function useWorkspace(): WorkspaceContext {
   return value;
 }
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<WorkspaceState | null>(null);
+  const [state, setState] = useState<DaybookState | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
-  const current = useRef<WorkspaceState | null>(null);
+  const current = useRef<DaybookState | null>(null);
   const generation = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const install = useCallback((next: WorkspaceState) => {
+  const install = useCallback((next: DaybookState) => {
+    if (current.current?.mode === 'setup' && next.mode === 'personal') {
+      history.replaceState(null, '', '#/today');
+    }
     current.current = next;
     setState(next);
     setError('');
@@ -48,7 +53,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
   const refresh = useCallback(async () => {
     const ticket = ++generation.current;
-    const latest = await api<WorkspaceState>('/api/state');
+    const latest = await api<DaybookState>('/api/state');
     if (ticket === generation.current) {
       const previous = current.current;
       if (
@@ -115,7 +120,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             next = await send();
           }
           generation.current++;
-          return install(next);
+          install(next);
+          return next;
         } catch (cause) {
           if (cause instanceof RequestError && (cause.status === 409 || cause.status === 401))
             await refresh();
@@ -128,6 +134,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [install, refresh],
   );
+  async function erase() {
+    if (!state) return;
+    await api('/api/workspace', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: state.version, workspaceId: state.workspaceId }),
+    });
+    // The deletion is final even if opening the next workspace fails.
+    generation.current++;
+    current.current = null;
+    setState(null);
+    setNotice('Your workspace was erased.');
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      await refresh();
+    } catch {
+      setError('Your workspace was erased. Reconnect to start a new plan.');
+    }
+  }
   if (!state)
     return (
       <main className="boot">
@@ -150,7 +175,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       </main>
     );
   return (
-    <Context.Provider value={{ state, run, refresh }} key={revision + state.mode}>
+    <>
       {notice && (
         <div className="workspace-notice" role="status">
           {notice}{' '}
@@ -159,7 +184,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           </button>
         </div>
       )}
-      {children}
-    </Context.Provider>
+      {state.mode === 'setup' ? (
+        <Setup
+          key={revision}
+          state={state}
+          start={async (plan, replacePrevious) => {
+            await run('plan.start', { ...plan, replacePrevious });
+            setNotice('');
+          }}
+        />
+      ) : (
+        <Context.Provider value={{ state, run, refresh, erase }} key={revision}>
+          {children}
+        </Context.Provider>
+      )}
+    </>
   );
 }

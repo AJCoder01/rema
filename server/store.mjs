@@ -39,6 +39,10 @@ export function openStore(databasePath) {
     CREATE INDEX IF NOT EXISTS workspace_expiry ON workspaces(expires_at);
     UPDATE workspaces SET state_json = json_set(state_json, '$.workspaceId', lower(hex(randomblob(16))))
       WHERE json_extract(state_json, '$.workspaceId') IS NULL;
+    -- Every successful edit increments the version. Only untouched examples can be cleared automatically.
+    UPDATE workspaces SET state_json = json_object(
+      'workspaceId', json_extract(state_json, '$.workspaceId'), 'version', 2, 'mode', 'setup'
+    ) WHERE json_extract(state_json, '$.mode') = 'demo' AND json_extract(state_json, '$.version') = 1;
     CREATE TABLE IF NOT EXISTS action_receipts (
       session_hash TEXT NOT NULL REFERENCES workspaces(session_hash) ON DELETE CASCADE,
       request_id TEXT NOT NULL,
@@ -72,9 +76,9 @@ export function openStore(databasePath) {
   }
 
   return {
-    start(today, now) {
+    start(now) {
       const token = randomBytes(32).toString('base64url');
-      const state = createWorkspace(today);
+      const state = createWorkspace();
       purge.run(now);
       insert.run(digest(token), JSON.stringify(state), now + sessionMs);
       return { token, state };

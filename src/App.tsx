@@ -36,12 +36,11 @@ function route() {
 export default function App() {
   const { state } = useWorkspace();
   const [location, setLocation] = useState(route);
-  const [dialog, setDialog] = useState<'expense' | 'plan' | 'start' | null>(() =>
+  const [dialog, setDialog] = useState<'expense' | 'plan' | null>(() =>
     route().query === 'settings=1' ? 'plan' : null,
   );
   const [notice, setNotice] = useState('');
   const content = useRef<HTMLElement>(null);
-  const initial = useRef(true);
   const { view, query } = location;
   useEffect(() => {
     const update = () => {
@@ -54,10 +53,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     document.title = nav.find((n) => n.id === view)!.text + ' · Rema';
-    if (initial.current) {
-      initial.current = false;
-      return;
-    }
+    if (document.querySelector('dialog[open]')) return;
     window.scrollTo(0, 0);
     content.current?.focus({ preventScroll: true });
   }, [view, query]);
@@ -70,7 +66,7 @@ export default function App() {
   const close = useCallback(() => {
     setDialog(null);
     if (route().query === 'settings=1') {
-      history.replaceState(null, '', '#/pantry');
+      history.replaceState(null, '', '#/' + route().view);
       setLocation(route());
     }
   }, []);
@@ -107,19 +103,7 @@ export default function App() {
             ))}
           </nav>
           <div className="account-nav">
-            {state.mode === 'demo' ? (
-              <>
-                <span className="sample-tag">
-                  <i />
-                  Sample plan
-                </span>
-                <button className="start-plan-link" onClick={() => setDialog('start')}>
-                  Start my plan <ArrowUpRight size={14} />
-                </button>
-              </>
-            ) : (
-              <span className="personal-tag">{state.plan.name}</span>
-            )}
+            <span className="personal-tag">{state.plan.name}</span>
             <button className="settings-button" onClick={openPlan} aria-label="Workspace settings">
               <Settings2 size={17} />
             </button>
@@ -152,16 +136,19 @@ export default function App() {
           rema<span>.</span>
         </span>
         <span>
-          <MapPin size={13} />
-          {state.plan.locality} <b>·</b> INR
+          {state.plan.locality && (
+            <>
+              <MapPin size={13} aria-hidden="true" />
+              {state.plan.locality} <b>·</b>
+            </>
+          )}
+          INR
         </span>
         <button onClick={() => setDialog('plan')}>
           Workspace settings <ArrowUpRight size={13} />
         </button>
       </footer>
-      {(dialog === 'plan' || dialog === 'start') && (
-        <PlanDialog starting={dialog === 'start'} onClose={close} notify={setNotice} />
-      )}
+      {dialog === 'plan' && <PlanDialog onClose={close} notify={setNotice} />}
       {dialog === 'expense' && <ExpenseDialog onClose={close} notify={setNotice} />}
       <div className="toast-region" aria-live="polite">
         {notice && (
