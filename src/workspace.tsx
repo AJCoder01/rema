@@ -157,7 +157,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return (
       <main className="boot">
         <div className="boot-wordmark">
-          <img src="/rema.svg" width="38" height="38" alt="" /> rema
+          <span className="wordmark">rema.</span>
         </div>
         {error ? (
           <>

@@ -3,12 +3,12 @@
   grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
   grid-template-rows: auto 1fr;
   align-items: start;
-  gap: 30px 24px;
+  gap: 36px clamp(26px, 5vw, 80px);
   margin-bottom: 30px;
   font-variant-numeric: tabular-nums;
 }
 .pantry-stock {
-  padding: 23px 24px 9px;
+  padding: 0;
   container: stock / inline-size;
 }
 .pantry-layout .section-heading > span,
@@ -62,11 +62,11 @@
   padding: 22px 24px;
 }
 .pantry-total {
-  background: #eaf0df;
-  border-radius: 13px;
+  background: var(--tint);
+  border-radius: 3px;
 }
 .pantry-total:has(+ .pantry-ideas) {
-  border-radius: 13px 13px 0 0;
+  border-radius: 0;
   border-bottom: 1px solid var(--line);
 }
 .pantry-total-heading {
@@ -87,7 +87,7 @@
   margin-left: 4px;
   font-size: 19px;
   font-weight: 480;
-  color: #475b41;
+  color: var(--muted);
   letter-spacing: -0.025em;
 }
 .pantry-total progress {
@@ -97,21 +97,21 @@
   height: 9px;
   margin-block: 14px;
   border: 0;
-  border-radius: 6px;
-  background: #cedbc0;
-  color: var(--green);
+  border-radius: 3px;
+  background: var(--line);
+  color: var(--ink);
   overflow: hidden;
 }
 .pantry-total progress::-webkit-progress-bar {
-  background: #cedbc0;
+  background: var(--line);
 }
 .pantry-total progress::-webkit-progress-value {
-  background: var(--green);
-  border-radius: 6px;
+  background: var(--ink);
+  border-radius: 3px;
 }
 .pantry-total progress::-moz-progress-bar {
-  background: var(--green);
-  border-radius: 6px;
+  background: var(--ink);
+  border-radius: 3px;
 }
 .pantry-ideas h3 {
   font-size: 19px;
@@ -125,7 +125,7 @@
 .pantry-protein p,
 .pantry-history p {
   font-size: 14px;
-  color: #475749;
+  color: var(--muted);
   margin: 9px 0 0;
 }
 .pantry-history .list-row {
@@ -134,7 +134,7 @@
 .pantry-history summary,
 .pantry-scan summary {
   cursor: pointer;
-  color: var(--green);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 650;
   padding: 10px 0;
@@ -196,9 +196,9 @@
   background: var(--paper);
 }
 .pantry-comparison {
-  background: #edf2e5;
+  background: var(--tint);
   padding: 15px;
-  border-radius: 8px;
+  border-radius: 3px;
 }
 .pantry-comparison h3 {
   font-size: 17px;
@@ -238,12 +238,12 @@
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--green);
+  accent-color: var(--ink);
   cursor: pointer;
 }
 .pantry-remove {
   margin-right: auto;
-  color: #8f442e;
+  color: var(--danger);
 }
 @container stock (max-width: 540px) {
   .pantry-row {
@@ -273,9 +273,6 @@
   }
 }
 @media (max-width: 535px) {
-  .pantry-stock {
-    padding: 17px 16px 3px;
-  }
   .pantry-total,
   .pantry-ideas {
     padding: 18px 16px;

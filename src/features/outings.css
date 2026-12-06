@@ -1,13 +1,12 @@
 .outing-check {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.13fr);
-  gap: 24px;
+  gap: clamp(28px, 6vw, 96px);
   align-items: start;
   margin-bottom: 36px;
 }
-.outing-form,
 .outing-answer {
-  padding: 28px;
+  padding: clamp(20px, 3vw, 46px);
 }
 .outing-form h2,
 .outing-answer h2 {
@@ -24,11 +23,11 @@
   font-size: 12px;
 }
 .outing-answer {
-  background: #eaf0de;
-  border-radius: 14px;
+  background: var(--tint);
+  border-radius: 3px;
 }
 .outing-answer .limit-price {
-  color: var(--green);
+  color: var(--ink);
   font: 620 52px/1.1 var(--display);
   letter-spacing: -0.05em;
   overflow-wrap: anywhere;
@@ -37,7 +36,7 @@
   margin: 9px 0 14px;
 }
 .out-result {
-  border-top: 1px solid #cbd6bf;
+  border-top: 1px solid var(--line);
   padding-top: 18px;
   margin-top: 21px;
 }
@@ -46,13 +45,13 @@
 }
 .out-details {
   font-size: 13px;
-  border-top: 1px solid #cbd6bf;
+  border-top: 1px solid var(--line);
   padding-top: 14px;
 }
 .out-details summary {
   cursor: pointer;
   font-weight: 650;
-  color: var(--green);
+  color: var(--ink);
   list-style: none;
   display: flex;
   gap: 12px;
@@ -75,7 +74,7 @@
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 3px;
   gap: 5px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -118,13 +117,13 @@
 }
 .selected-outing {
   padding-inline: 14px;
-  background: #eaf0df;
+  background: var(--tint);
 }
 .out-adjustment {
   padding: 13px 15px;
-  border-radius: 8px;
-  color: var(--green);
-  background: #e8f0dc;
+  border-radius: 3px;
+  color: var(--ink);
+  background: var(--tint);
   font-size: 14px;
 }
 .out-adjustment svg {
@@ -135,7 +134,6 @@
     grid-template-columns: 1fr;
     gap: 16px;
   }
-  .outing-form,
   .outing-answer {
     padding: 20px;
   }

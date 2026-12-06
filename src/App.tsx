@@ -1,16 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ArrowUpRight,
-  BookOpen,
-  CalendarDays,
-  Check,
-  CookingPot,
-  MapPin,
-  ReceiptText,
-  Settings2,
-  ShoppingBasket,
-  X,
-} from 'lucide-react';
+import { ArrowUpRight, Check, MapPin, Settings2, X } from 'lucide-react';
+import DaybookCover, { Brand, isCoverSection } from './components/DaybookCover';
 import type { View } from './types';
 import { useWorkspace } from './workspace';
 import Today from './Today';
@@ -22,16 +12,20 @@ const Pantry = lazy(() => import('./features/Pantry'));
 const Basket = lazy(() => import('./basket/Basket'));
 
 const nav = [
-  { id: 'today', text: 'Daybook', icon: BookOpen },
-  { id: 'outings', text: 'Outings', icon: CalendarDays },
-  { id: 'pantry', text: 'Pantry', icon: CookingPot },
-  { id: 'basket', text: 'Basket', icon: ShoppingBasket },
-  { id: 'activity', text: 'Activity', icon: ReceiptText },
+  { id: 'today', text: 'Daybook' },
+  { id: 'outings', text: 'Outings' },
+  { id: 'pantry', text: 'Pantry' },
+  { id: 'basket', text: 'Basket' },
+  { id: 'activity', text: 'Activity' },
 ] as const;
 function route() {
   const raw = window.location.hash.slice(1).replace(/^\//, '');
   const [page, query = ''] = raw.split('?');
-  return { view: (nav.some((n) => n.id === page) ? page : 'today') as View, query };
+  return {
+    view: (!page || page === 'about' ? 'about' : nav.some((n) => n.id === page) ? page : 'today') as
+      View | 'about',
+    query,
+  };
 }
 export default function App() {
   const { state } = useWorkspace();
@@ -52,11 +46,23 @@ export default function App() {
     return () => window.removeEventListener('hashchange', update);
   }, []);
   useEffect(() => {
+    if (view === 'about') {
+      document.title = 'About Rema';
+      return;
+    }
+    // Back can revisit setup fragments after the plan has replaced the cover.
+    const fromSetup = isCoverSection(window.location.hash);
+    if (fromSetup) history.replaceState(null, '', '#/today');
     document.title = nav.find((n) => n.id === view)!.text + ' · Rema';
     if (document.querySelector('dialog[open]')) return;
     window.scrollTo(0, 0);
     content.current?.focus({ preventScroll: true });
-  }, [view, query]);
+    if (fromSetup) {
+      // A history traversal can restore the old section's scroll after hashchange.
+      const frame = requestAnimationFrame(() => window.scrollTo(0, 0));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [location]);
   useEffect(() => {
     if (notice) {
       const id = setTimeout(() => setNotice(''), 6500);
@@ -70,6 +76,7 @@ export default function App() {
       setLocation(route());
     }
   }, []);
+  if (view === 'about') return <DaybookCover />;
   const openPlan = () => setDialog('plan');
   return (
     <>
@@ -85,19 +92,17 @@ export default function App() {
       </a>
       <header className="site-header">
         <div className="header-inner">
-          <a className="brand" href="#/today" aria-label="Rema daybook">
-            <img width="35" height="35" src="/rema.svg" alt="" />
-            <span>rema</span>
+          <a className="brand" href="#/about" aria-label="About Rema">
+            <Brand />
           </a>
           <nav className="primary-nav" aria-label="Main navigation">
-            {nav.map(({ id, text, icon: Icon }) => (
+            {nav.map(({ id, text }) => (
               <a
                 key={id}
                 href={'#/' + id}
                 className={view === id ? 'active' : ''}
                 aria-current={view === id ? 'page' : undefined}
               >
-                <Icon aria-hidden="true" size={16} />
                 <span>{text}</span>
               </a>
             ))}
@@ -132,9 +137,9 @@ export default function App() {
         </Suspense>
       </main>
       <footer className="site-footer">
-        <span className="footer-brand">
-          rema<span>.</span>
-        </span>
+        <a className="brand" href="#/about" aria-label="About Rema">
+          <Brand />
+        </a>
         <span>
           {state.plan.locality && (
             <>

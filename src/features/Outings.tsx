@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarDays, Check, ChevronDown, MapPin, Plus, Receipt, Utensils } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, MapPin, Plus, Receipt, Utensils } from 'lucide-react';
 import { api, useWorkspace } from '../workspace';
 import { dateLabel, money, toPaise } from '../utils';
 import Dialog from '../components/Dialog';
@@ -382,9 +382,7 @@ export default function Outings() {
     <>
       <div className="page-intro">
         <div>
-          <span className="kicker">
-            <CalendarDays size={15} /> Through {dateLabel(state.plan.endDate)}
-          </span>
+          <span className="kicker">Through {dateLabel(state.plan.endDate)}</span>
           <h1>
             Outings<span className="heading-dot">.</span>
           </h1>

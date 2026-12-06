@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Camera,
   Check,
-  CookingPot,
   Pencil,
   Plus,
   Settings2,
@@ -817,10 +816,7 @@ export default function Pantry() {
     <>
       <div className="page-intro">
         <div>
-          <span className="kicker">
-            <CookingPot size={16} aria-hidden="true" />
-            Your kitchen
-          </span>
+          <span className="kicker">Your kitchen</span>
           <h1>
             Pantry<span className="heading-dot">.</span>
           </h1>

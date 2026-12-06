@@ -1,0 +1,88 @@
+:root {
+  color-scheme: dark;
+  --paper: #0b0b0e;
+  --surface: #151518;
+  --ink: #faf9f8;
+  --muted: #b3b2b8;
+  --line: #333337;
+  --tint: #17171b;
+  --accent: #ff672d;
+  --focus: #ff9856;
+  --control-border: #727179;
+  --danger: #ff998b;
+  --action: linear-gradient(108deg, #c34605 0%, #cd2f37 50%, #ce1c63 100%);
+  --body: 'Figtree Variable', Arial, sans-serif;
+  --display: var(--body);
+  --serif: 'Instrument Serif', Georgia, serif;
+  --gutter: clamp(20px, 6.3vw, 120px);
+  --spread: min(1480px, 100% - 2 * var(--gutter));
+  font-family: var(--body);
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+.brand {
+  display: inline-flex;
+  flex-shrink: 0;
+  text-decoration: none;
+  color: white;
+}
+.wordmark {
+  font: 900 40px/0.85 var(--body);
+  letter-spacing: -0.05em;
+  transform: scaleX(1.1);
+  transform-origin: left;
+}
+h1 em,
+h2 em {
+  font: italic 400 1em/0.95 var(--serif);
+  letter-spacing: -0.02em;
+  color: var(--accent);
+}
+@supports (background-clip: text) {
+  h1 em,
+  h2 em {
+    background: linear-gradient(102deg, #ffac64, #ff6528 62%, #fa3d35);
+    background-clip: text;
+    color: transparent;
+  }
+}
+.line-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 550;
+  text-decoration: none;
+}
+.line-link svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.5;
+  transition: translate 0.2s;
+}
+.line-link:hover {
+  border-color: var(--accent);
+}
+.line-link:hover svg {
+  translate: 3px -2px;
+}
+@media (max-width: 820px) {
+  :root {
+    --gutter: 20px;
+  }
+  .wordmark {
+    font-size: 31px;
+  }
+}
+@media (forced-colors: active) {
+  h1 em,
+  h2 em {
+    color: CanvasText;
+  }
+}

@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   ArrowUpRight,
-  CalendarDays,
   ChevronRight,
   CircleDollarSign,
   CookingPot,
@@ -12,11 +11,10 @@ import {
   Receipt,
   ShoppingBasket,
   Sprout,
-  Sun,
   Utensils,
-  Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import MoneyTotal from './components/MoneyTotal';
 import { useWorkspace } from './workspace';
 import { categoryLabel, dateLabel, money } from './utils';
 import type { Category, Expense } from './types';
@@ -31,7 +29,7 @@ export function ExpenseRow({ expense, edit }: { expense: Expense; edit?: () => v
   const Icon = expenseIcons[expense.category];
   return (
     <li className="list-row">
-      <span className={'row-icon category-' + expense.category}>
+      <span className="row-icon">
         <Icon aria-hidden="true" size={19} />
       </span>
       <div className="row-body">
@@ -49,7 +47,7 @@ export function ExpenseRow({ expense, edit }: { expense: Expense; edit?: () => v
     </li>
   );
 }
-export function BudgetCard({ onPlan }: { onPlan: () => void }) {
+function BudgetOverview({ onPlan }: { onPlan: () => void }) {
   const {
     state: { plan, summary },
   } = useWorkspace();
@@ -62,45 +60,60 @@ export function BudgetCard({ onPlan }: { onPlan: () => void }) {
     { name: 'Planned outings', value: summary.heldPaise, color: 'planned' },
   ];
   return (
-    <section className="budget-panel panel" aria-label="Cycle budget">
-      <div className="budget-top">
-        <div className="inline-title">
-          <Wallet size={18} />
+    <section className="budget-overview" aria-label="Cycle budget">
+      <div className="balance">
+        <h2>{flexible >= 0 ? 'Flexible money left' : 'Gap to cover'}</h2>
+        <MoneyTotal paise={flexible} />
+        <p>
+          {summary.daysLeft === 0 ? (
+            'Choose a new end date to continue planning.'
+          ) : summary.shortfallPaise > 0 ? (
+            'Revisit a planned outing or adjust what you set aside.'
+          ) : (
+            <>
+              About <strong>{money(Math.floor(flexible / summary.daysLeft))} a day</strong> through{' '}
+              {dateLabel(plan.endDate)}, after essentials and planned outings.
+            </>
+          )}
+        </p>
+        <a className="line-link" href="#/outings?new=1">
+          Check an outing <ArrowUpRight aria-hidden="true" />
+        </a>
+      </div>
+      <div className="budget-panel">
+        <div className="budget-top">
           <h2>Cycle budget</h2>
+          <button className="text-button" onClick={onPlan} aria-label="View or edit plan figures">
+            Edit plan <ArrowUpRight size={16} />
+          </button>
         </div>
-        <button className="icon-button quiet" onClick={onPlan} aria-label="View or edit plan figures">
-          <ArrowUpRight size={18} />
-        </button>
-      </div>
-      <div className="budget-label">{flexible >= 0 ? 'Flexible money left' : 'Gap to cover'}</div>
-      <div className={'budget-number' + (flexible < 0 ? ' deficit' : '')}>{money(Math.abs(flexible))}</div>
-      <div className="budget-chart" aria-hidden="true">
-        {lines.map((line) =>
-          line.value > 0 ? (
-            <span className={line.color} key={line.name} style={{ flexGrow: line.value }} />
-          ) : null,
-        )}
-        {total === 0 && <span className="empty-bar" />}
-      </div>
-      <dl className="budget-legend">
-        {lines.map((line) => (
-          <div key={line.name}>
-            <dt>
-              <i className={'dot ' + line.color} />
-              {line.name}
-            </dt>
-            <dd>{money(line.value)}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="budget-footer">
-        <CalendarDays size={14} />
-        <span>
-          {summary.daysLeft
-            ? summary.daysLeft + (summary.daysLeft === 1 ? ' day remaining' : ' days remaining')
-            : 'Cycle ended'}{' '}
-          <span aria-hidden="true">·</span> Through {dateLabel(plan.endDate)}
-        </span>
+        <div className="budget-chart" aria-hidden="true">
+          {lines.map((line) =>
+            line.value > 0 ? (
+              <span className={line.color} key={line.name} style={{ flexGrow: line.value }} />
+            ) : null,
+          )}
+          {total === 0 && <span className="empty-bar" />}
+        </div>
+        <dl className="budget-legend">
+          {lines.map((line) => (
+            <div key={line.name}>
+              <dt>
+                <i className={'dot ' + line.color} />
+                {line.name}
+              </dt>
+              <dd>{money(line.value)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="budget-footer">
+          <span>
+            {summary.daysLeft
+              ? summary.daysLeft + (summary.daysLeft === 1 ? ' day remaining' : ' days remaining')
+              : 'Cycle ended'}{' '}
+            <span aria-hidden="true">·</span> Through {dateLabel(plan.endDate)}
+          </span>
+        </div>
       </div>
     </section>
   );
@@ -129,57 +142,19 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
       <div className="page-intro">
         <div>
           <div className="kicker date-kicker">
-            <Sun size={16} />
             {dateLabel(state.today, { weekday: 'long', day: 'numeric', month: 'long' })}
           </div>
           <h1>
-            Your daybook<span className="heading-dot">.</span>
+            Your <em>daybook</em>
+            <span className="heading-dot">.</span>
           </h1>
-          <p>
-            {summary.daysLeft === 0
-              ? 'Choose a new end date to continue planning.'
-              : summary.shortfallPaise > 0
-                ? 'Your plans need ' +
-                  money(summary.shortfallPaise) +
-                  ' more. You can revisit an outing or adjust what you set aside.'
-                : 'After essentials and planned outings, you have about ' +
-                  money(Math.floor(summary.availablePaise / summary.daysLeft)) +
-                  ' a day through ' +
-                  dateLabel(state.plan.endDate) +
-                  '.'}
-          </p>
         </div>
         <button className="button primary" onClick={onExpense}>
           <Plus size={17} />
           Add expense
         </button>
       </div>
-      <div className="overview-grid">
-        <section className="outing-hero">
-          <img
-            className="hero-photo"
-            src="/images/bengaluru-dosa.webp"
-            alt="Masala dosa, chutney and filter coffee"
-            width="1120"
-            height="747"
-            fetchPriority="high"
-          />
-          <div className="hero-text">
-            <span className="hero-kicker">
-              <Utensils size={15} /> Outing planner
-            </span>
-            <h2>
-              Room for
-              <br /> dinner out?
-            </h2>
-            <p>Check a place against your budget and see what’s left for the days ahead.</p>
-            <a className="hero-button" href="#/outings?new=1">
-              Check an outing <ArrowRight size={17} />
-            </a>
-          </div>
-        </section>
-        <BudgetCard onPlan={onPlan} />
-      </div>
+      <BudgetOverview onPlan={onPlan} />
       <div className="daybook-grid">
         <section className="journal-section">
           <SectionHeader title="Coming up" href="#/outings" link="All outings" />
@@ -212,8 +187,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
             </ul>
           ) : (
             <div className="home-empty">
-              <CalendarDays />
-              <p>Your next outing can start with a spending check.</p>
+              <p>No outings planned yet.</p>
               <a href="#/outings?new=1">
                 Plan an outing <ArrowRight size={14} />
               </a>
@@ -233,12 +207,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
                     : Package;
                 return (
                   <li className="list-row" key={item.id}>
-                    <span
-                      className={
-                        'row-icon ' +
-                        (Icon === Sprout ? 'pulse-icon' : Icon === CookingPot ? 'dairy-icon' : 'grain-icon')
-                      }
-                    >
+                    <span className="row-icon">
                       <Icon size={18} />
                     </span>
                     <span className="row-body">
@@ -257,8 +226,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
             </ul>
           ) : (
             <div className="home-empty">
-              <CookingPot />
-              <p>Add what you bought and Rema can work with it.</p>
+              <p>Your pantry is empty. Add a food to track what’s left.</p>
               <a href="#/pantry?new=1">
                 Add a pantry item <ArrowRight size={14} />
               </a>
@@ -275,8 +243,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
             </ul>
           ) : (
             <div className="home-empty">
-              <Receipt />
-              <p>Your recorded spending will appear here.</p>
+              <p>No spending recorded yet.</p>
               <button className="text-button" onClick={onExpense}>
                 Add an expense <Plus size={14} />
               </button>
@@ -284,8 +251,9 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
           )}
         </section>
         <section className="next-shop">
-          <ShoppingBasket size={24} />
-          <h2>Your next shop</h2>
+          <div className="section-heading">
+            <h2>Your next shop</h2>
+          </div>
           <p>
             {basket.cart
               ? basket.cart.current
@@ -297,7 +265,7 @@ export default function Today({ onPlan, onExpense }: { onPlan: () => void; onExp
                   ' for ' +
                   best.lines.length +
                   (best.lines.length === 1 ? ' item.' : ' items.')
-                : 'Compare one whole shop, with pack sizes, stock and fees included.'}
+                : 'Compare the cost of your list across stores, including pack sizes and fees.'}
           </p>
           <a className="small-link" href="#/basket">
             {basket.cart ? 'Review your cart' : 'Compare baskets'} <ArrowRight size={16} />

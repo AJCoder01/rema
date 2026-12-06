@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, Download, MapPin, Pencil, Plus } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, Download, Pencil, Plus } from 'lucide-react';
 import Dialog from '../components/Dialog';
 import { money } from '../utils';
 import { useWorkspace } from '../workspace';
@@ -244,10 +244,7 @@ export default function Basket() {
     <div className="shop">
       <div className="page-intro">
         <div>
-          <div className="kicker">
-            <MapPin size={15} aria-hidden="true" />
-            {plan.locality && plan.locality + ' · '}Your recorded prices
-          </div>
+          <div className="kicker">{plan.locality && plan.locality + ' · '}Your recorded prices</div>
           <h1>
             Shopping basket<span className="heading-dot">.</span>
           </h1>

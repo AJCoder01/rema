@@ -25,6 +25,8 @@ const mime = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
+  '.mp4': 'video/mp4',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
@@ -37,13 +39,28 @@ function fail(res, status, message) {
 async function sendFile(req, res, file, cache) {
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return fail(res, 404, 'File not found');
-  res.writeHead(200, {
-    'Content-Type': mime[extname(file)] || 'application/octet-stream',
-    'Content-Length': info.size,
-    'Cache-Control': cache,
-  });
+  const type = mime[extname(file)] || 'application/octet-stream';
+  const headers = { 'Content-Type': type, 'Content-Length': info.size, 'Cache-Control': cache };
+  let range;
+  // Media players use single byte ranges to start playback and seek.
+  if (type === 'video/mp4') {
+    headers['Accept-Ranges'] = 'bytes';
+    const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (req.method === 'GET' && match && (match[1] || match[2])) {
+      const start = match[1] ? Number(match[1]) : Math.max(0, info.size - Number(match[2]));
+      const end = match[1] && match[2] ? Math.min(Number(match[2]), info.size - 1) : info.size - 1;
+      if (start > end) {
+        res.writeHead(416, { 'Content-Range': 'bytes */' + info.size });
+        return res.end();
+      }
+      range = { start, end };
+      headers['Content-Length'] = end - start + 1;
+      headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + info.size;
+    }
+  }
+  res.writeHead(range ? 206 : 200, headers);
   if (req.method === 'HEAD') return res.end();
-  const stream = createReadStream(file);
+  const stream = createReadStream(file, range);
   stream.on('error', () => res.destroy());
   res.on('close', () => stream.destroy());
   stream.pipe(res);

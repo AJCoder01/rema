@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Plus, Receipt, Search, X } from 'lucide-react';
+import MoneyTotal from './components/MoneyTotal';
 import { useWorkspace } from './workspace';
 import { categoryLabel, dateLabel, money } from './utils';
 import { ExpenseRow } from './Today';
@@ -24,9 +25,7 @@ export default function Activity({ onExpense }: { onExpense: () => void }) {
     <>
       <div className="page-intro">
         <div>
-          <span className="kicker">
-            <Receipt size={15} /> Spending record
-          </span>
+          <span className="kicker">Spending record</span>
           <h1>
             Activity<span className="heading-dot">.</span>
           </h1>
@@ -107,7 +106,7 @@ export default function Activity({ onExpense }: { onExpense: () => void }) {
         </section>
         <aside className="panel ledger-summary">
           <h2>Spending to date</h2>
-          <div className="budget-number">{money(state.summary.spentPaise)}</div>
+          <MoneyTotal paise={state.summary.spentPaise} />
           <dl className="budget-legend">
             {Object.entries(categoryLabel).map(([k, v]) => (
               <div key={k}>

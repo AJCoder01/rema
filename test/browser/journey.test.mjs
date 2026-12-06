@@ -30,9 +30,7 @@ before(async () => {
   assert.ok(['chromium', 'firefox', 'webkit'].includes(engine), 'Choose chromium, firefox or webkit');
   const channel = process.env.REMA_BROWSER_CHANNEL ?? (installedChrome ? 'chrome' : undefined);
   const browserType = { chromium, firefox, webkit }[engine];
-  browser = await browserType.launch(
-    engine === 'chromium' && channel ? { channel } : {},
-  );
+  browser = await browserType.launch(engine === 'chromium' && channel ? { channel } : {});
 });
 after(async () => {
   await browser?.close();
@@ -44,8 +42,8 @@ after(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-async function visit(t, width = 1280) {
-  const context = await browser.newContext({ viewport: { width, height: 850 } });
+async function visit(t, width = 1280, options = {}) {
+  const context = await browser.newContext({ viewport: { width, height: 850 }, ...options });
   const page = await context.newPage();
   const errors = [];
   page.setDefaultTimeout(8000);
@@ -104,7 +102,7 @@ async function addQuote(page, { item, quantity, store, size, price, brand, merch
 }
 
 async function fits(page, screen) {
-  for (const width of [320, 375, 768, 1440]) {
+  for (const width of [320, 375, 414, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => document.fonts.ready);
     assert.equal(
@@ -330,6 +328,392 @@ test('a personal shopper enters a store quote and reviews the exact merchant car
   const current = await state(page);
   assert.equal(current.basket.cart.totalPaise, 17500);
   assert.equal(current.expenses.length, 0);
+});
+
+test('the still portrait fits phones, tablets and desktops without downloading 3D in reduced motion', async (t) => {
+  const page = await visit(t, 1280, { reducedMotion: 'reduce' });
+  await page.getByRole('heading', { level: 1, name: /Can I afford/ }).waitFor();
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [768, 1024],
+    [834, 1194],
+    [1024, 1366],
+    [1366, 768],
+    [1440, 980],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const image = page.locator('.portrait img');
+    await page.waitForFunction(
+      (mobile) =>
+        document
+          .querySelector('.portrait img')
+          ?.currentSrc.endsWith(mobile ? 'david-mobile.webp' : 'david.webp'),
+      width <= 820 || width <= height * 1.1,
+    );
+    await image.evaluate(async (el) => {
+      await document.fonts.ready;
+      await el.decode();
+    });
+    const box = await image.boundingBox();
+    assert.ok(
+      box && box.width >= width - 1 && box.height > 210,
+      'Portrait at ' + width + ' ' + JSON.stringify(box),
+    );
+    if (width <= 820 || width <= height * 1.1) {
+      const actions = await page.locator('.cover-actions').boundingBox();
+      assert.ok(box.y >= actions.y + actions.height - 1, 'Portrait clears the buttons at ' + width);
+    }
+    assert.equal(await page.locator('.portrait canvas').evaluate((el) => getComputedStyle(el).opacity), '0');
+  }
+  const assets = await page.evaluate(() =>
+    performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname),
+  );
+  assert.ok(!assets.some((url) => url.endsWith('.glb') || url.includes('/scene-')));
+});
+
+test('the WebGL lens follows the pointer and releases the scene when motion is disabled', async (t) => {
+  const page = await visit(t, 1100, { reducedMotion: 'no-preference' });
+  const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+  if (!webgl && !process.env.REMA_REQUIRE_WEBGL) return t.skip('This browser has no WebGL 2 context');
+  const canvas = page.locator('.portrait canvas[data-ready]');
+  await canvas.waitFor();
+  // Sample the same rectangle after the introductory movement has stopped.
+  const capture = () => page.screenshot({ clip: { x: 640, y: 165, width: 430, height: 440 } });
+  let before = await capture();
+  await page.waitForFunction(() => !document.querySelector('.watch').style.transform);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await page.waitForTimeout(220);
+    const next = await capture();
+    if (next.equals(before)) break;
+    before = next;
+  }
+  assert.ok((await capture()).equals(before), 'The idle scene should settle');
+  await page.mouse.move(985, 515);
+  await page.waitForTimeout(650);
+  assert.ok(!(await capture()).equals(before), 'Moving the lens changes the rendered marble');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await canvas.waitFor({ state: 'detached' });
+  await page.locator('.portrait img').evaluate((el) => el.decode());
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await canvas.waitFor();
+});
+
+test('leaving during a model download cancels the request and a fresh visit can render', async (t) => {
+  const page = await visit(t, 1100, { reducedMotion: 'reduce' });
+  const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+  if (!webgl && !process.env.REMA_REQUIRE_WEBGL) return t.skip('This browser has no WebGL 2 context');
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/david.glb',
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const pending = page.waitForRequest('**/david.glb');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const request = await pending;
+  const cancelled = page.waitForEvent('requestfailed', (r) => r === request);
+  try {
+    await page.goto('about:blank');
+  } finally {
+    release();
+  }
+  await cancelled;
+  await page.goto(origin);
+  await page.locator('.portrait canvas[data-ready]').waitFor();
+});
+
+test('a failed shader leaves the decoded still visible', async (t) => {
+  const page = await visit(t, 1100, { reducedMotion: 'no-preference' });
+  const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+  if (!webgl && !process.env.REMA_REQUIRE_WEBGL) return t.skip('This browser has no WebGL 2 context');
+  await page.addInitScript(() => {
+    const original = WebGL2RenderingContext.prototype.shaderSource;
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+      if (!document.body.dataset.brokenShader) {
+        document.body.dataset.brokenShader = 'yes';
+        return original.call(this, shader, 'invalid shader');
+      }
+      return original.call(this, shader, source);
+    };
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.brokenShader === 'yes');
+  await page.locator('.portrait img').evaluate((el) => el.decode());
+  assert.equal(await page.locator('.portrait canvas').evaluate((el) => getComputedStyle(el).opacity), '0');
+  await link(page, 'Get started').click();
+  await page.waitForFunction(() => document.activeElement?.id === 'setup-title');
+});
+
+test('the cover remains usable when WebGL is unavailable', async (t) => {
+  const page = await visit(t);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (type === 'webgl2') {
+        document.body.dataset.triedWebgl = 'yes';
+        return null;
+      }
+      return original.call(this, type, ...args);
+    };
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.triedWebgl === 'yes');
+  await page.locator('.portrait img').evaluate((el) => el.decode());
+  assert.equal(await page.locator('.portrait canvas').getAttribute('data-ready'), null);
+  await link(page, 'Get started').click();
+  await start(page);
+});
+
+test('the walkthrough supports seeking, keyboard dismissal and unchanged records', async (t) => {
+  const page = await visit(t);
+  const initial = await state(page);
+  const watch = button(page, 'Watch the walkthrough');
+  await watch.press('Enter');
+  const video = page.getByRole('dialog').locator('video');
+  const url = await video.evaluate((el) => el.src);
+  const head = await page.request.head(url);
+  assert.equal(head.status(), 200);
+  assert.equal(head.headers()['content-type'], 'video/mp4');
+  assert.equal(head.headers()['accept-ranges'], 'bytes');
+  const length = Number(head.headers()['content-length']);
+  assert.ok(length > 100);
+  for (const [range, start, end] of [
+    ['0-31', 0, 31],
+    ['-12', length - 12, length - 1],
+    [length - 8 + '-', length - 8, length - 1],
+    ['1-' + length, 1, length - 1],
+  ]) {
+    const res = await page.request.get(url, { headers: { Range: 'bytes=' + range } });
+    assert.equal(res.status(), 206);
+    assert.equal(res.headers()['content-range'], 'bytes ' + start + '-' + end + '/' + length);
+    assert.equal((await res.body()).length, end - start + 1);
+  }
+  const invalid = await page.request.get(url, { headers: { Range: 'bytes=' + length + '-' } });
+  assert.equal(invalid.status(), 416);
+  assert.equal(invalid.headers()['content-range'], 'bytes */' + length);
+  if (await video.evaluate((el) => el.canPlayType('video/mp4; codecs="avc1.640028"'))) {
+    await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2);
+    await video.evaluate((el) => {
+      el.pause();
+      el.currentTime = el.duration / 2;
+    });
+    await page.waitForFunction(() => {
+      const el = document.querySelector('video');
+      return !el.seeking && el.currentTime > 0 && el.readyState >= 2;
+    });
+  }
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.ok(await watch.evaluate((el) => el === document.activeElement));
+  assert.deepEqual(await state(page), initial);
+});
+
+test('Back closes the walkthrough and focuses the requested section', async (t) => {
+  const page = await visit(t);
+  await link(page, 'How it works').click();
+  await link(page, 'Back to top').click();
+  await button(page, 'Watch the walkthrough').click();
+  await page.getByRole('dialog').waitFor();
+  await page.goBack();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => location.hash === '#guide' && document.activeElement?.id === 'guide');
+  const box = await page.locator('#guide').boundingBox();
+  const header = await page.locator('header').boundingBox();
+  assert.ok(box.y >= header.height && box.y + box.height <= 850);
+});
+
+test('cover links, guide and keyboard setup work without adding records', async (t) => {
+  const page = await visit(t, 375);
+  const initial = await state(page);
+  await button(page, 'Open menu').press('Enter');
+  await link(page, 'How it works').press('Escape');
+  assert.ok(await button(page, 'Open menu').evaluate((el) => el === document.activeElement));
+  await button(page, 'Open menu').click();
+  await link(page, 'How it works').click();
+  await page.getByText('Check a night out', { exact: false }).and(page.locator('summary')).press('Enter');
+  await page.getByText(/Try the cost of food and travel/).waitFor();
+  await button(page, 'Open menu').click();
+  await link(page, 'Your data').click();
+  assert.equal(new URL(page.url()).hash, '#privacy');
+  await link(page, 'Go to my plan').press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'setup-title');
+  await page.keyboard.press('Tab');
+  assert.ok(await field(page, 'opening').evaluate((el) => el === document.activeElement));
+  await field(page, 'opening').fill('123.45');
+  await link(page, 'Back to top').click();
+  await link(page, 'Start my daybook').click();
+  assert.equal(await field(page, 'opening').inputValue(), '123.45');
+  assert.deepEqual(await state(page), initial);
+  await start(page);
+  assert.equal(new URL(page.url()).hash, '#/today');
+  await page.reload();
+  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+  assert.equal(await page.locator('.cover').count(), 0);
+});
+
+test('the phone menu fits landscape and reverse keyboard focus clears the sticky header', async (t) => {
+  const page = await visit(t, 390);
+  for (const [width, height] of [
+    [390, 844],
+    [640, 280],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await button(page, 'Open menu').click();
+    const nav = page.getByRole('navigation', { name: 'About Rema' });
+    const box = await nav.boundingBox();
+    assert.ok(box.x === 0 && box.width === width && box.y + box.height <= height, 'Menu at ' + width);
+    await link(nav, 'Your data').click();
+    assert.equal(await button(page, 'Open menu').getAttribute('aria-expanded'), 'false');
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await link(page, 'Get started').click();
+  await page.waitForFunction(() => document.activeElement?.id === 'setup-title');
+  await field(page, 'opening').focus();
+  const watch = button(page, 'Watch the walkthrough');
+  const reverseTab =
+    process.platform === 'darwin' && browser.browserType().name() === 'webkit'
+      ? 'Alt+Shift+Tab'
+      : 'Shift+Tab';
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press(reverseTab);
+    const active = page.locator(':focus');
+    const name = await active.evaluate((el) => el.textContent.trim());
+    assert.match(
+      name,
+      [/Plan the next shop/, /Check a night out/, /Set a daily budget/, /Watch the walkthrough/][i],
+    );
+    const box = await active.boundingBox();
+    const header = await page.locator('header').boundingBox();
+    assert.ok(
+      box && box.y >= header.y + header.height,
+      'Focus should clear the header at step ' + (i + 1) + ' (y=' + box?.y + ')',
+    );
+  }
+  assert.ok(await watch.evaluate((el) => el === document.activeElement));
+});
+
+test('the cover is accessible from an active plan without exposing setup or changing records', async (t) => {
+  const page = await visit(t, 390);
+  await start(page);
+  const before = await state(page);
+  await link(page.locator('header'), 'About Rema').click();
+  await page.getByRole('heading', { name: /Can I afford/, level: 1 }).waitFor();
+  assert.equal(await page.locator('form').count(), 0);
+  await button(page, 'Open menu').click();
+  await link(page, 'How it works').click();
+  await page.waitForFunction(() => document.activeElement?.id === '/about?section=guide');
+  await button(page, 'Open menu').click();
+  await link(page, 'Your data').click();
+  await page.reload();
+  await page.waitForFunction(() => document.activeElement?.id === '/about?section=privacy');
+  await link(page, 'Back to top').click();
+  await page.waitForFunction(() => location.hash === '#/about' && scrollY === 0);
+  await link(page, 'Back to top').click();
+  await page.waitForFunction(() => scrollY === 0);
+  await page.goto(origin);
+  await link(page, 'Open daybook').click();
+  await page.getByRole('heading', { name: 'Your daybook.' }).waitFor();
+  assert.deepEqual(await state(page), before);
+});
+
+test('Back after setup returns to the active daybook with mobile navigation in focus order', async (t) => {
+  const page = await visit(t, 375);
+  await button(page, 'Open menu').click();
+  await link(page, 'Your data').click();
+  await link(page, 'Go to my plan').click();
+  await start(page);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.goBack();
+  await page.waitForFunction(
+    () =>
+      location.hash === '#/today' && window.scrollY === 0 && document.activeElement?.id === 'main-content',
+  );
+  const nav = page.getByRole('navigation');
+  const last = link(nav, 'Activity');
+  const settings = button(page.locator('header'), 'Workspace settings');
+  await last.focus();
+  await page.keyboard.press('Tab');
+  // macOS WebKit can reserve ordinary Tab for text fields. Option-Tab visits all controls.
+  if (
+    process.platform === 'darwin' &&
+    browser.browserType().name() === 'webkit' &&
+    (await page.evaluate(() => document.activeElement === document.body))
+  ) {
+    await last.focus();
+    await page.keyboard.press('Alt+Tab');
+  }
+  assert.ok(await settings.evaluate((el) => el === document.activeElement));
+  const a = await last.boundingBox();
+  const b = await settings.boundingBox();
+  assert.ok(b.y + b.height >= a.y && b.x >= a.x + a.width);
+});
+
+test('a bookmarked setup section opens after the workspace loads', async (t) => {
+  const page = await visit(t, 320);
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const id of ['setup-title', 'guide', 'privacy']) {
+    // Hold the API response until the document has finished resolving its initial fragment.
+    let release;
+    const ready = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      '**/api/state',
+      async (route) => {
+        await ready;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await page.goto(origin + '/?bookmark=' + id + '#' + id);
+    release();
+    await page.waitForFunction((target) => document.activeElement?.id === target, id);
+    const box = await page.locator('#' + id).boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height <= 568, id);
+  }
+});
+
+test('rupee balances keep their paise on the same line across screen sizes', async (t) => {
+  for (const [opening, grocery, expected] of [
+    ['25000.25', '4200', '₹20,800.25'],
+    ['99999999.99', '', '₹9,99,99,999.99'],
+  ]) {
+    const page = await visit(t, 320);
+    await field(page, 'opening').fill(opening);
+    await field(page, 'endDate').fill((await state(page)).today);
+    if (grocery) await field(page, 'grocery').fill(grocery);
+    await button(page, 'Review my plan').click();
+    for (const selector of ['.setup-summary > div:last-child dd', '.balance .budget-number']) {
+      const amount = page.locator(selector);
+      await amount.waitFor();
+      assert.equal(await amount.textContent(), expected);
+      for (const width of [320, 390, 751, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.evaluate(() => document.fonts.ready);
+        assert.ok(
+          await amount.evaluate((el) => {
+            const text = document.createRange();
+            text.selectNodeContents(el);
+            return (
+              text.getClientRects().length === 1 &&
+              el.scrollWidth <= el.clientWidth &&
+              el.getBoundingClientRect().right <= innerWidth
+            );
+          }),
+          selector + ' ' + expected + ' at ' + width,
+        );
+      }
+      if (selector.startsWith('.setup-summary')) await button(page, 'Start my plan').click();
+    }
+  }
 });
 
 test('every main screen fits narrow phones and desktop widths', async (t) => {
