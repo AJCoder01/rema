@@ -22,11 +22,10 @@ COPY scripts ./scripts
 COPY server ./server
 
 RUN mkdir -p /data && chown -R node:node /app /data
-USER node
 EXPOSE 8080
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD node -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["node", "scripts/serve.mjs"]
+CMD ["sh", "-c", "if [ \"$(id -u)\" = \"0\" ]; then chown -R node:node /data && exec runuser -u node -- node scripts/serve.mjs; else exec node scripts/serve.mjs; fi"]

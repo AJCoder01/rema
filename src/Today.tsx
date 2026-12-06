@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import MoneyTotal from './components/MoneyTotal';
 import RunwayChart from './components/RunwayChart';
+import { useAuroraMood } from './components/AuroraCanvas';
 import { useWorkspace } from './workspace';
 import { categoryLabel, dateLabel, money, ordinalDay, signedMoney } from './utils';
 import type { Category, Expense } from './types';
@@ -71,7 +72,13 @@ export default function Today({
 }) {
   const { state, run } = useWorkspace();
   const { plan, summary } = state;
+  const { setMood } = useAuroraMood();
   const [quickBusy, setQuickBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMood(summary.shortfallPaise > 0 ? 'over' : summary.safeTodayPaise < 0 ? 'tight' : 'ok');
+    return () => setMood('ok');
+  }, [summary.shortfallPaise, summary.safeTodayPaise, setMood]);
 
   const unpaidBills = state.bills.filter((b) => b.paidExpenseId === null);
   const heldDecisions = state.decisions
@@ -115,14 +122,11 @@ export default function Today({
     <>
       <div className="page-intro">
         <div>
-          <div className="kicker">
-            {dateLabel(state.today, { weekday: 'long', day: 'numeric', month: 'long' })} · Payday{' '}
+          <span className="kicker">
+            {dateLabel(state.today, { weekday: 'short', day: 'numeric', month: 'short' })} · Payday{' '}
             {ordinalDay(plan.payday)}
-          </div>
-          <h1>
-            Safe to spend <em>today</em>
-            <span className="heading-dot">.</span>
-          </h1>
+          </span>
+          <h1>Safe to spend today</h1>
         </div>
         <div className="intro-actions">
           <button className="button ghost" onClick={onScan}>
@@ -153,20 +157,21 @@ export default function Today({
       )}
 
       <section className="today-hero" aria-label="Daily Safe-to-Spend overview">
-        <div className="safe-card">
+        <div className={'safe-card' + (summary.shortfallPaise > 0 || summary.safeTodayPaise < 0 ? ' is-over' : '')}>
           <div className="safe-card-top">
-            <h2>
+            <h2 className="safe-status">
+              <i aria-hidden="true" />
               {summary.shortfallPaise > 0
                 ? 'Gap to cover'
                 : summary.safeTodayPaise < 0
                   ? 'Over today’s pace'
-                  : 'Safe left for today'}
+                  : 'Safe left today'}
             </h2>
             <span className="days-pill">
               <CalendarClock size={13} aria-hidden="true" />
               {summary.daysLeft
-                ? `${summary.daysLeft} ${summary.daysLeft === 1 ? 'day' : 'days'} to payday`
-                : 'Cycle ended'}
+                ? `${summary.daysLeft}d left`
+                : 'Ended'}
             </span>
           </div>
 
@@ -175,54 +180,54 @@ export default function Today({
             tone={summary.shortfallPaise > 0 || summary.safeTodayPaise < 0 ? 'deficit' : 'mint'}
           />
 
-          <div className="daily-meter" aria-hidden="true">
-            <span
-              className={summary.safeTodayPaise < 0 || summary.shortfallPaise > 0 ? 'over' : ''}
-              style={{ width: `${dailyPct}%` }}
-            />
+          <div className="daily-meter-wrap">
+            <div className="daily-meter" aria-hidden="true">
+              <span
+                className={summary.safeTodayPaise < 0 || summary.shortfallPaise > 0 ? 'over' : ''}
+                style={{ width: `${dailyPct}%` }}
+              />
+            </div>
+            <p className="safe-subline">
+              {summary.cycleEnded ? (
+                'Cycle ended — roll over to refresh'
+              ) : summary.shortfallPaise > 0 ? (
+                'Bills and reserve exceed current cash'
+              ) : (
+                <>
+                  <strong>{money(summary.spentTodayFlexiblePaise)}</strong> /{' '}
+                  {money(summary.dailyAllowancePaise)} spent today
+                </>
+              )}
+            </p>
           </div>
-
-          <p className="safe-subline">
-            {summary.cycleEnded ? (
-              'Roll over into your next payday cycle to refresh your daily allowance.'
-            ) : summary.shortfallPaise > 0 ? (
-              'Your protected bills, reserve and holds exceed current cash. Release a hold or adjust your plan.'
-            ) : (
-              <>
-                <strong>{money(summary.spentTodayFlexiblePaise)}</strong> spent today of your{' '}
-                <strong>{money(summary.dailyAllowancePaise)}</strong> daily allowance. Unspent money rolls
-                into tomorrow.
-              </>
-            )}
-          </p>
 
           <dl className="safe-stats">
             <div>
-              <dt>Tomorrow’s pace</dt>
-              <dd>{summary.daysLeft > 1 ? money(summary.tomorrowPacePaise) + '/day' : 'Final day'}</dd>
+              <dt>Tomorrow</dt>
+              <dd>{summary.daysLeft > 1 ? money(summary.tomorrowPacePaise) + '/d' : 'Last day'}</dd>
             </div>
             <div>
-              <dt>Flexible pool</dt>
+              <dt>Pool</dt>
               <dd className={summary.availablePaise < 0 ? 'deficit' : ''}>
                 {signedMoney(summary.availablePaise)}
               </dd>
             </div>
             <div>
-              <dt>Protected bills &amp; reserve</dt>
+              <dt>Locked</dt>
               <dd>{money(protectedTotal)}</dd>
             </div>
           </dl>
 
-          <a className="line-link" href="#/decide">
-            Can I afford a purchase or split? <ArrowUpRight aria-hidden="true" />
+          <a className="card-action-pill" href="#/decide">
+            Test a purchase or split <ArrowUpRight size={15} aria-hidden="true" />
           </a>
         </div>
 
         <div className="runway-panel">
           <div className="budget-top">
-            <h2>Cashflow runway</h2>
+            <h2>Runway</h2>
             <button className="text-button" onClick={onPlan} aria-label="View or edit plan figures">
-              Edit plan <ArrowUpRight size={16} aria-hidden="true" />
+              Edit plan <ArrowUpRight size={15} aria-hidden="true" />
             </button>
           </div>
 
@@ -261,7 +266,6 @@ export default function Today({
       </section>
 
       <section className="quick-log-strip" aria-label="Quick expense log">
-        <span className="quick-log-label">Quick log</span>
         <div className="quick-log-chips">
           {QUICK_PRESETS.map((preset) => (
             <button
@@ -272,7 +276,7 @@ export default function Today({
               disabled={quickBusy !== null}
               onClick={() => void quickLog(preset)}
             >
-              <span>+ {money(preset.amountPaise)}</span>
+              <span>+{money(preset.amountPaise)}</span>
               {preset.title}
             </button>
           ))}
@@ -282,9 +286,9 @@ export default function Today({
       <div className="daybook-grid">
         <section className="journal-section">
           <div className="section-heading">
-            <h2>Upcoming fixed bills</h2>
+            <h2>Upcoming bills</h2>
             <a href="#/bills" className="small-link">
-              All bills <ArrowRight size={15} aria-hidden="true" />
+              All <ArrowRight size={14} aria-hidden="true" />
             </a>
           </div>
           {unpaidBills.length ? (
@@ -298,11 +302,11 @@ export default function Today({
                     </span>
                     <span className="row-body">
                       <strong>{bill.title}</strong>
-                      <small>Protected every {ordinalDay(bill.dueDay)}</small>
+                      <small>Every {ordinalDay(bill.dueDay)}</small>
                     </span>
                     <span className="row-value">
                       {money(bill.amountPaise)}
-                      <small>Protected</small>
+                      <small>Locked</small>
                     </span>
                     <ChevronRight className="row-chevron" size={15} aria-hidden="true" />
                   </a>
@@ -311,14 +315,9 @@ export default function Today({
             </ul>
           ) : (
             <div className="home-empty">
-              <p>
-                {state.bills.length
-                  ? 'Every recurring bill for this cycle is marked paid.'
-                  : 'Add rent, Wi-Fi or subscriptions so Rema protects them automatically.'}
-              </p>
+              <p>{state.bills.length ? 'All bills paid this cycle.' : 'No bills added yet.'}</p>
               <a href="#/bills">
-                {state.bills.length ? 'Review bills' : 'Add a recurring bill'}{' '}
-                <ArrowRight size={14} aria-hidden="true" />
+                {state.bills.length ? 'View bills' : 'Add bill'} <ArrowRight size={14} aria-hidden="true" />
               </a>
             </div>
           )}
@@ -328,7 +327,7 @@ export default function Today({
           <div className="section-heading">
             <h2>Recent spending</h2>
             <a href="#/activity" className="small-link">
-              Full ledger <ArrowRight size={15} aria-hidden="true" />
+              All <ArrowRight size={14} aria-hidden="true" />
             </a>
           </div>
           {recentExpenses.length ? (
@@ -339,9 +338,9 @@ export default function Today({
             </ul>
           ) : (
             <div className="home-empty">
-              <p>No spending logged in this cycle yet. Use quick log above or scan a UPI alert.</p>
+              <p>No expenses logged yet.</p>
               <button className="text-button" onClick={onExpense}>
-                <Plus size={14} aria-hidden="true" /> Log your first expense
+                <Plus size={14} aria-hidden="true" /> Add first expense
               </button>
             </div>
           )}

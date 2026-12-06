@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react';
+import gsap from 'gsap';
 
 const REVEAL_EVENT = 'rema:opening-reveal';
 
@@ -31,9 +32,12 @@ export default function useOpening(ready: boolean, failed: boolean) {
     const listeners = new AbortController();
     const { signal } = listeners;
     let done = false;
+    let tl: gsap.core.Timeline | null = null;
+
     const finish = () => {
       if (done) return;
       done = true;
+      tl?.kill();
       opening.remove();
       signalReveal();
       listeners.abort();
@@ -44,35 +48,78 @@ export default function useOpening(ready: boolean, failed: boolean) {
     }
     motion.addEventListener('change', finish, { signal });
 
+    const ring = document.getElementById('opening-arc');
+    const counter = document.getElementById('opening-count');
+    const inner = opening.querySelector('.opening-inner');
+    const word = opening.querySelector('.opening-word');
     const fill = document.getElementById('opening-fill');
-    if (fill) fill.style.transform = ready ? 'scaleX(1)' : 'scaleX(0.65)';
+    const state = { pct: 18 };
 
-    const safety = window.setTimeout(finish, 1800);
-    let fadeTimer = 0;
-    let removeTimer = 0;
+    // Smooth initial pre-load sweep before API settles
+    if (!ready) {
+      tl = gsap.timeline();
+      tl.to(state, {
+        pct: 72,
+        duration: 0.7,
+        ease: 'power2.out',
+        onUpdate: () => {
+          if (counter) counter.textContent = String(Math.round(state.pct)).padStart(2, '0');
+          if (ring) ring.style.strokeDashoffset = String(289 * (1 - state.pct / 100));
+          if (fill) fill.style.transform = `scaleX(${state.pct / 100})`;
+        },
+      });
+    }
 
+    const safety = window.setTimeout(finish, 2400);
     signal.addEventListener('abort', () => {
       clearTimeout(safety);
-      clearTimeout(fadeTimer);
-      clearTimeout(removeTimer);
+      tl?.kill();
     });
 
     if (ready) {
       const fonts = Promise.race([
         document.fonts?.ready ?? Promise.resolve(),
-        new Promise((resolve) => window.setTimeout(resolve, 160)),
+        new Promise((resolve) => window.setTimeout(resolve, 180)),
       ]);
       void fonts.then(() => {
-        if (signal.aborted) return;
-        if (fill) fill.style.transform = 'scaleX(1)';
-        fadeTimer = window.setTimeout(() => {
-          if (signal.aborted) return;
-          opening.classList.add('revealing');
-          removeTimer = window.setTimeout(finish, 260);
-        }, 120);
+        if (signal.aborted || done) return;
+        tl?.kill();
+        const startPct = Number(counter?.textContent || 35);
+        state.pct = Number.isFinite(startPct) ? startPct : 35;
+
+        tl = gsap.timeline({ onComplete: finish });
+        tl.to(state, {
+          pct: 100,
+          duration: 0.48,
+          ease: 'power3.out',
+          onUpdate: () => {
+            if (counter) counter.textContent = String(Math.round(state.pct)).padStart(2, '0');
+            if (ring) ring.style.strokeDashoffset = String(289 * (1 - state.pct / 100));
+            if (fill) fill.style.transform = `scaleX(${state.pct / 100})`;
+          },
+        });
+        if (word) {
+          tl.to(word, { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out' }, 0.05);
+        }
+        if (inner) {
+          tl.to(
+            inner,
+            { scale: 1.07, opacity: 0, duration: 0.36, ease: 'power3.inOut' },
+            '+=0.08',
+          );
+        }
+        tl.to(
+          opening,
+          { opacity: 0, duration: 0.36, ease: 'power2.inOut' },
+          '<0.06',
+        );
       });
     }
 
-    return () => listeners.abort();
+    return () => {
+      clearTimeout(safety);
+      tl?.kill();
+      listeners.abort();
+    };
   }, [ready, failed]);
 }

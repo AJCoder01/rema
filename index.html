@@ -3,19 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#faf8f3" />
-    <meta
-      name="description"
-      content="Set aside rent, fixed bills, and savings first. Know what is safe to spend today until payday."
-    />
+    <meta name="theme-color" content="#ebf4f0" />
+    <meta name="description" content="Lock your rent, bills, and savings first. Know the exact rupee figure safe to spend today." />
     <link rel="icon" type="image/svg+xml" href="/rema.svg" />
     <link rel="stylesheet" href="/src/opening.css" />
-    <title>Rema — Safe-to-spend daily cashflow</title>
+    <title>Rema</title>
   </head>
   <body>
     <div id="opening" aria-hidden="true">
       <div class="opening-inner">
-        <span class="opening-word">rema<i>.</i></span>
+        <div class="opening-dial">
+          <svg viewBox="0 0 108 108" class="opening-ring">
+            <circle cx="54" cy="54" r="46" class="opening-track" />
+            <circle cx="54" cy="54" r="46" id="opening-arc" class="opening-arc" />
+          </svg>
+          <span class="opening-orb"></span>
+          <span id="opening-count" class="opening-count">18</span>
+        </div>
+        <span class="opening-word">rema</span>
         <span class="opening-line"><i id="opening-fill"></i></span>
       </div>
     </div>

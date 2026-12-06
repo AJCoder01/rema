@@ -70,20 +70,42 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-Chopin, Prelude in E minor, Op. 28, No. 4
+Ambient piano soundtracks
 
-Performed on piano by Ivan Ilić.
-https://commons.wikimedia.org/wiki/File:Ivan_Ili%C4%87-Chopin_Prelude_Opus_28_n.4.ogg
-Creative Commons Attribution 3.0 Unported (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
-Transcoded from Ogg Vorbis to MP3 (64 kbps stereo) for bundled web playback in public/chopin-prelude.mp3.
+1. Chopin, Prelude in E minor, Op. 28, No. 4 (public/chopin-prelude.mp3)
+   Performed on piano by Ivan Ilić.
+   https://commons.wikimedia.org/wiki/File:Ivan_Ili%C4%87-Chopin_Prelude_Opus_28_n.4.ogg
+   Creative Commons Attribution 3.0 Unported (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+   Transcoded from Ogg Vorbis to MP3 (64 kbps stereo).
 
-Figtree & Instrument Serif
+2. Erik Satie, Gymnopédie No. 1 (public/audio/satie-gymnopedie.mp3)
+   https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg
+   Public Domain (Musopen). Transcoded to MP3 (64 kbps stereo).
+
+3. Claude Debussy, Clair de lune — Suite bergamasque (public/audio/debussy-clair-de-lune.mp3)
+   Performed by Laurens Goedhart.
+   https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg
+   Public Domain Mark 1.0. Transcoded to MP3 (64 kbps stereo).
+
+4. Frédéric Chopin, Nocturne in E-flat major, Op. 9, No. 2 (public/audio/chopin-nocturne.mp3)
+   Performed by Frank Levy (Musopen).
+   https://commons.wikimedia.org/wiki/File:Nocturne_in_E_flat_major,_Op._9_no._2.mp3
+   Public Domain. Transcoded to MP3 (64 kbps stereo).
+
+
+GSAP (GreenSock Animation Platform)
+
+Copyright (c) GreenSock.
+Licensed under the Standard "No Charge" GreenSock License: https://gsap.com/standard-license
+
+
+Figtree & Outfit
 
 Figtree:
 Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree) Figtree-Italic[wght].ttf: Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
 
-Instrument Serif:
-Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif) InstrumentSerif-Italic.ttf: Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
+Outfit:
+Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
 
 Both Font Software packages are licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

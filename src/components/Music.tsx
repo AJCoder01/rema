@@ -1,16 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { SkipForward } from 'lucide-react';
 import './music.css';
 
 const PREFERENCE_KEY = 'rema.music';
-const TRACK_SRC = '/chopin-prelude.mp3';
-const TRACK_TITLE = 'Chopin, Prelude in E minor · Piano by Ivan Ilić';
-const TARGET_VOLUME = 0.38;
+const TRACK_INDEX_KEY = 'rema.music.track';
+const TARGET_VOLUME = 0.36;
+
+const PLAYLIST = [
+  '/chopin-prelude.mp3',
+  '/audio/satie-gymnopedie.mp3',
+  '/audio/debussy-clair-de-lune.mp3',
+  '/audio/chopin-nocturne.mp3',
+] as const;
 
 type Playback = 'off' | 'starting' | 'playing' | 'blocked' | 'failed';
 
 const Music = createContext<{
   playback: Playback;
+  trackIndex: number;
+  trackCount: number;
   toggle: () => void;
+  nextTrack: () => void;
 } | null>(null);
 
 function readPreference() {
@@ -29,6 +39,23 @@ function writePreference(on: boolean) {
   }
 }
 
+function readTrackIndex() {
+  try {
+    const raw = Number(localStorage.getItem(TRACK_INDEX_KEY));
+    return Number.isInteger(raw) && raw >= 0 && raw < PLAYLIST.length ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeTrackIndex(index: number) {
+  try {
+    localStorage.setItem(TRACK_INDEX_KEY, String(index));
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
 export function MusicProvider({ children }: { children: ReactNode }) {
   const audio = useRef<HTMLAudioElement>(null);
   const wanted = useRef(false);
@@ -37,6 +64,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const programmaticPause = useRef(false);
   const statusRef = useRef<Playback>('off');
   const [playback, setPlaybackState] = useState<Playback>('off');
+  const [trackIndex, setTrackIndexState] = useState<number>(readTrackIndex);
+  const trackIndexRef = useRef(trackIndex);
+
   const setPlayback = useCallback((next: Playback) => {
     statusRef.current = next;
     setPlaybackState(next);
@@ -96,7 +126,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   );
 
   const sync = useCallback(
-    (gentlePause = false) => {
+    (gentlePause = false, forceSrc = false) => {
       const player = audio.current;
       if (!player) return;
       const ticket = ++attempt.current;
@@ -111,28 +141,31 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      if (!player.src || player.error) player.src = TRACK_SRC;
+      const src = PLAYLIST[trackIndexRef.current];
+      if (forceSrc || !player.src || !player.src.endsWith(src) || player.error) {
+        player.src = src;
+        player.currentTime = 0;
+      }
       stopFade();
       try {
-        player.volume = player.paused ? 0.02 : player.volume;
+        player.volume = player.paused || forceSrc ? 0.02 : player.volume;
       } catch {
         // Ignore read-only volume platforms.
       }
       setPlayback('starting');
-      // Keep play() inside the click call stack for browsers that require a user gesture.
       void player
         .play()
         .then(() => {
           if (ticket !== attempt.current) return;
           setPlayback('playing');
-          rampVolume(player, TARGET_VOLUME, 420);
+          rampVolume(player, TARGET_VOLUME, 460);
         })
         .catch((error: unknown) => {
           if (ticket !== attempt.current) return;
           setPlayback(error instanceof DOMException && error.name === 'NotAllowedError' ? 'blocked' : 'failed');
         });
     },
-    [pauseNow, rampVolume, stopFade],
+    [pauseNow, rampVolume, stopFade, setPlayback],
   );
 
   useEffect(() => {
@@ -146,6 +179,18 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     };
   }, [sync, stopFade]);
 
+  const advanceTrack = useCallback(() => {
+    const next = (trackIndexRef.current + 1) % PLAYLIST.length;
+    trackIndexRef.current = next;
+    setTrackIndexState(next);
+    writeTrackIndex(next);
+    if (!wanted.current) {
+      wanted.current = true;
+      writePreference(true);
+    }
+    sync(false, true);
+  }, [sync]);
+
   function toggle() {
     wanted.current = playback !== 'playing' && playback !== 'starting';
     writePreference(wanted.current);
@@ -153,14 +198,24 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Music.Provider value={{ playback, toggle }}>
+    <Music.Provider
+      value={{
+        playback,
+        trackIndex,
+        trackCount: PLAYLIST.length,
+        toggle,
+        nextTrack: advanceTrack,
+      }}
+    >
       <audio
         ref={audio}
-        loop
         preload="none"
+        onEnded={() => {
+          if (wanted.current && !document.hidden) advanceTrack();
+        }}
         onPause={(event) => {
           const player = event.currentTarget;
-          if (!player.paused || player.error) return;
+          if (!player.paused || player.error || player.ended) return;
           const wasProgrammatic = programmaticPause.current;
           programmaticPause.current = false;
           if (statusRef.current !== 'playing') return;
@@ -181,40 +236,55 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 }
 
 export function MusicButton() {
-  const { playback, toggle } = useContext(Music)!;
+  const { playback, trackIndex, trackCount, toggle, nextTrack } = useContext(Music)!;
   const active = playback === 'playing' || playback === 'starting';
-  const text = {
-    off: 'Music off',
-    starting: 'Loading…',
-    playing: 'Music on',
-    blocked: 'Play music',
-    failed: 'Retry music',
+  const counter = `${String(trackIndex + 1).padStart(2, '0')}/${String(trackCount).padStart(2, '0')}`;
+  const label = {
+    off: 'Sound',
+    starting: '…',
+    playing: counter,
+    blocked: 'Play',
+    failed: 'Retry',
   }[playback];
+
   return (
-    <button
-      type="button"
-      className="music-button"
-      data-playback={playback}
-      aria-label="Background music"
-      aria-pressed={active}
-      title={text + ' · ' + TRACK_TITLE}
-      onClick={toggle}
-    >
-      <span className="music-wave" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-      <span className="music-label">{text}</span>
-      <span className="sr-only" role="status">
-        {playback === 'failed'
-          ? 'Music could not load. Press the music button to retry.'
-          : playback === 'blocked'
-            ? 'Press the music button to resume playback.'
-            : ''}
-      </span>
-    </button>
+    <div className={'music-group' + (active ? ' is-active' : '')}>
+      <button
+        type="button"
+        className="music-button"
+        data-playback={playback}
+        aria-label="Background music"
+        aria-pressed={active}
+        title={active ? `Ambient soundtrack ${counter} — click to pause` : 'Play looping ambient soundtracks'}
+        onClick={toggle}
+      >
+        <span className="music-wave" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="music-label">{label}</span>
+        <span className="sr-only" role="status">
+          {playback === 'failed'
+            ? 'Music could not load. Press the music button to retry.'
+            : playback === 'blocked'
+              ? 'Press the music button to resume playback.'
+              : ''}
+        </span>
+      </button>
+      {active && (
+        <button
+          type="button"
+          className="music-next"
+          aria-label="Next soundtrack"
+          title="Next soundtrack"
+          onClick={nextTrack}
+        >
+          <SkipForward size={13} aria-hidden="true" />
+        </button>
+      )}
+    </div>
   );
 }

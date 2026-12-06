@@ -98,11 +98,16 @@ test('landing hero simulator reacts live without mutating workspace state', asyn
   const page = await visit(t, 1280, { reducedMotion: 'reduce' });
   const initial = await state(page);
   assert.equal(initial.mode, 'setup');
-  await page.getByRole('heading', { level: 1, name: /Know what’s safe/ }).waitFor();
+  await page.getByRole('heading', { level: 1, name: /Spend without guessing/ }).waitFor();
   await button(page, '₹120 Coffee').click();
   await page.getByText('Fits today’s safe limit').waitFor();
   await button(page, '₹4,200 Sneakers').click();
   await page.getByText('Adjusts tomorrow’s pace').waitFor();
+  // Verify dark mode toggle updates document theme cleanly and persists
+  await button(page, 'Switch to dark mode').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  await button(page, 'Switch to light mode').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
   assert.deepEqual(await state(page), initial);
   await fits(page, 'Landing cover');
 });
@@ -110,7 +115,7 @@ test('landing hero simulator reacts live without mutating workspace state', asyn
 test('opening curtain reveals cleanly, skips under reduced motion, and dismisses on input', async (t) => {
   const page = await visit(t, 1280, { reducedMotion: 'no-preference' });
   await page.waitForFunction(() => !document.getElementById('opening'));
-  assert.equal(await page.getByRole('heading', { level: 1, name: /Know what’s safe/ }).isVisible(), true);
+  assert.equal(await page.getByRole('heading', { level: 1, name: /Spend without guessing/ }).isVisible(), true);
 
   const reduced = await visit(t, 1280, { reducedMotion: 'reduce' });
   assert.equal(await reduced.locator('#opening').count(), 0);

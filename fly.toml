@@ -1,0 +1,36 @@
+# fly.toml app configuration file generated for rema on 2026-12-07T00:15:41+05:30
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'rema'
+primary_region = 'sin'
+
+[build]
+
+[env]
+  REMA_PUBLIC_ORIGIN = 'https://rema.fly.dev'
+
+[mounts]
+  source = 'rema_data'
+  destination = '/data'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+  [[http_service.checks]]
+    grace_period = '10s'
+    interval = '30s'
+    method = 'GET'
+    timeout = '5s'
+    path = '/healthz'
+
+[[vm]]
+  memory = '1gb'
+  cpu_kind = 'shared'
+  cpus = 1

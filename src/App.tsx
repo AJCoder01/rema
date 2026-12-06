@@ -1,7 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import { ArrowUpRight, Check, Settings2, X } from 'lucide-react';
 import DaybookCover, { Brand, isCoverSection } from './components/DaybookCover';
 import { MusicButton } from './components/Music';
+import { ThemeButton } from './components/Theme';
 import type { View } from './types';
 import { useWorkspace } from './workspace';
 import { ordinalDay } from './utils';
@@ -96,6 +98,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [view]);
 
+  // Subtle GSAP fade-lift when switching between interior views
+  useLayoutEffect(() => {
+    if (view === 'about' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = content.current;
+    if (!el) return;
+    const tween = gsap.fromTo(
+      el,
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 0.36, ease: 'power2.out', clearProps: 'transform,opacity' },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [view]);
+
   const close = useCallback(() => {
     setDialog(null);
     if (route().query === 'settings=1') {
@@ -139,6 +156,7 @@ export default function App() {
           </nav>
           <div className="account-nav">
             <span className="personal-tag">{state.plan.name}</span>
+            <ThemeButton />
             <button className="settings-button" onClick={openPlan} aria-label="Workspace settings">
               <Settings2 size={16} aria-hidden="true" />
             </button>

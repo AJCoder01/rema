@@ -5,16 +5,24 @@
   align-items: start;
   margin-bottom: 38px;
 }
+.decide-form {
+  background: var(--surface);
+  backdrop-filter: blur(30px) saturate(165%);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 24px;
+}
 .decide-form h2 {
-  font-size: 20px;
+  font-size: 18px;
 }
 .split-picker {
   display: grid;
   gap: 10px;
-  padding: 14px 16px;
+  padding: 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--tint);
 }
 .split-picker-head {
   display: flex;
@@ -40,10 +48,10 @@
   gap: 6px;
 }
 .split-chips button {
-  min-height: 40px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-strong);
-  background: var(--paper);
+  min-height: 38px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
@@ -53,13 +61,13 @@
     color 0.16s;
 }
 .split-chips button:hover {
-  border-color: var(--ink);
+  border-color: var(--line-strong);
   color: var(--ink);
 }
 .split-chips button.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--surface);
+  background: var(--obsidian);
+  border-color: transparent;
+  color: var(--obsidian-fg);
 }
 .decide-submit-row {
   display: flex;
@@ -76,10 +84,13 @@
 }
 
 .decide-verdict {
-  padding: clamp(24px, 2.8vw, 34px);
+  padding: clamp(22px, 2.8vw, 28px);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  backdrop-filter: blur(30px) saturate(165%);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
   display: grid;
   gap: 16px;
 }
@@ -131,8 +142,8 @@
 .choice-pair > div {
   display: grid;
   padding: 16px;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
   gap: 4px;
   min-width: 0;
@@ -141,7 +152,7 @@
 }
 .choice-pair > div:first-child {
   border-color: var(--line-strong);
-  background: var(--surface-raised);
+  background: var(--glass-strong);
 }
 .choice-pair strong {
   font-size: 13px;
@@ -168,7 +179,14 @@
 }
 
 .decide-list {
-  margin-top: 30px;
+  margin-top: 24px;
+  background: var(--surface);
+  backdrop-filter: blur(30px) saturate(165%);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 22px 24px;
 }
 .decide-list .section-heading span {
   font-size: 13px;

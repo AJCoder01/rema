@@ -6,10 +6,13 @@
   font-variant-numeric: tabular-nums;
 }
 .bills-metrics > div {
-  padding: 18px 20px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--line);
-  background: var(--paper);
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  backdrop-filter: blur(30px) saturate(165%);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  box-shadow: var(--shadow-card);
   display: grid;
   align-content: space-between;
   gap: 6px;
@@ -24,6 +27,16 @@
   letter-spacing: -0.04em;
 }
 
+.bills-section,
+.cycles-section {
+  background: var(--surface);
+  backdrop-filter: blur(30px) saturate(165%);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 22px 24px;
+}
 .bills-section .section-heading span,
 .cycles-section .section-heading span {
   font-size: 13px;
@@ -57,7 +70,7 @@
 }
 
 .cycles-section {
-  margin-top: 42px;
+  margin-top: 20px;
 }
 .bills-empty-note {
   margin: 16px 0 0;

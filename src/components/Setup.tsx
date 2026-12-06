@@ -108,7 +108,6 @@ export default function Setup({
       <section className="setup-editor" aria-labelledby="setup-title">
         <h2 id="setup-title" ref={title} tabIndex={-1}>
           {draft ? 'Check your daily number' : 'Start your plan'}
-          <span className="heading-dot">.</span>
         </h2>
         {state.hasPreviousData && (
           <div className="previous-plan">
@@ -122,9 +121,8 @@ export default function Setup({
           </div>
         )}
         <div hidden={!!draft}>
-          <p>
-            Enter your balance and monthly payday. Add recurring bills now or later. You can change any of
-            this anytime.
+          <p className="setup-lead">
+            Enter your current balance and monthly payday to get your real daily Safe-to-Spend number.
           </p>
           <form className="form-stack" onSubmit={review} autoComplete="off">
             <PlanFields today={state.today} />
@@ -277,9 +275,7 @@ export default function Setup({
             </div>
           </form>
         )}
-        <p className="setup-privacy">
-          Stored locally in SQLite on this machine. <a href="#privacy">About your data</a>
-        </p>
+        <p className="setup-privacy">Local SQLite · Private on-device OCR</p>
       </section>
     </DaybookCover>
   );

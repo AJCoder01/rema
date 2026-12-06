@@ -2,24 +2,28 @@
 
 Know what is safe to spend today without running short before payday.
 
-Rema is a local-first personal cashflow app built with React, TypeScript, Node.js, built-in SQLite (`node:sqlite`), and on-device Tesseract.js OCR. Set aside rent, recurring bills, and savings first; Rema calculates one daily Safe-to-Spend figure until payday, rolls unspent money into tomorrow, simulates purchases and group bill splits before you pay, and parses UPI debit SMS or payment screenshots locally in your browser.
+Rema is a local-first personal cashflow app built with React, TypeScript, GSAP, Node.js, built-in SQLite (`node:sqlite`), and on-device Tesseract.js OCR. Lock your rent, recurring bills, and savings first; Rema calculates one daily Safe-to-Spend figure until payday, rolls unspent money into tomorrow, lets you test purchases or group bill splits before you pay, and parses bank UPI SMS alerts or payment screenshots locally in your browser.
 
-![Rema landing ledger with interactive 15-day payday pace tape](docs/product/cover.png)
+![Rema light mode landing page with 360° draggable Safe-to-Spend optical glass dial](docs/product/cover.png)
+
+![Rema cool midnight slate dark mode landing page](docs/product/cover-dark.png)
 
 ## Features
 
-- **Daily Safe-to-Spend rollover:** Pure integer-paise math ([server/planner.mjs](server/planner.mjs)) protects unpaid recurring bills, savings reserve, and held decisions before computing today’s daily allowance (`Asia/Kolkata` dates). Unspent cash lifts tomorrow’s pace automatically; overspending calmly adjusts the remaining days without touching protected bills.
-- **Interactive 15-day pace preview:** Try different daily spending levels on the landing ledger sheet and inspect how Day 1 spending shifts Days 2 through 15 before starting a workspace.
-- **Purchase and group-split simulator:** Preview dinners, purchases, or shared bills (`÷2` to `÷6`, rounded up in paise so your share is never underestimated) on a dual-curve cashflow runway. Hold funds until the bill arrives or log immediately.
-- **Fast logging & local UPI / SMS OCR:** Tap one-click presets, press `N` to log an expense or `S` to scan a UPI debit SMS or payment screenshot inside the daybook. [receipt-reader.ts](src/features/receipt-reader.ts) strips available account balances (`Avl Bal`) so they are never mistaken for transactions, and runs Tesseract.js WASM locally so images never leave your device.
+- **Daily Safe-to-Spend rollover:** Integer-paise math ([server/planner.mjs](server/planner.mjs)) locks unpaid recurring bills, savings reserve, and held decisions before calculating today’s daily allowance (`Asia/Kolkata` dates). Unspent cash lifts tomorrow’s pace automatically; overspending calmly adjusts remaining days without touching protected bills.
+- **Interactive 360° Prism Dial & onboarding:** Drag around the frosted optical glass chronograph dial (or click preset scenarios) on the landing page to watch today’s limit, tomorrow’s pace, and the ambient silk aurora respond live before creating a plan.
+- **Light & Cool Midnight Slate Dark modes:** Toggle smoothly between luminous glacial light glass and cool midnight slate dark glass (`#0f1720`) from any view, persisted locally.
+- **Purchase & group-split simulator:** Preview dinners, purchases, or shared bills (`÷2` to `÷6`, rounded up in paise so your share is never underestimated) on a dual-curve cashflow runway. Hold funds until the bill arrives or log immediately.
+- **Fast logging & private UPI / SMS OCR:** Tap one-click presets, press `N` to log an expense or `S` to scan a UPI debit SMS or payment screenshot inside the daybook. [receipt-reader.ts](src/features/receipt-reader.ts) strips available account balances (`Avl Bal`) so balances are never misread as spend, and runs Tesseract.js WASM locally so images never leave your device.
 - **Recurring bills & payday cycles:** Track fixed monthly obligations, reconcile actual payment amounts atomically, and archive completed payday cycles at month-end.
-- **Transactional SQLite storage:** [server/store.mjs](server/store.mjs) wraps every mutation in `BEGIN IMMEDIATE` transactions with optimistic `version` checks, idempotent request IDs, and SHA-256 hashed `HttpOnly; SameSite=Strict` session cookies.
+- **Looping ambient piano playlist:** Optional 4-track ambient piano player (`preload="none"`) with gentle cross-fades and track skip.
+- **Transactional SQLite storage:** [server/store.mjs](server/store.mjs) wraps every write in `BEGIN IMMEDIATE` transactions with optimistic `version` checks, idempotent request IDs, and SHA-256 hashed `HttpOnly; SameSite=Strict` session cookies.
 
-![Rema daybook showing Safe-to-Spend balance, quick spend presets, and cashflow breakdown](docs/product/daybook.png)
+![Rema daybook showing Safe-to-Spend balance, cashflow runway, quick-log pills, and bills](docs/product/daybook.png)
 
 ## Architecture
 
-- **Frontend:** React 19, TypeScript, Vite, pure CSS design tokens, and SVG charts (`Instrument Serif` + `Figtree Variable` tabular numerals). Zero 3D or animation libraries.
+- **Frontend:** React 19, TypeScript, Vite, GSAP + ScrollTrigger, 60fps HTML5 `<canvas>` silk aurora backdrop, pure CSS optical glass design tokens (`Outfit Variable` + `Figtree Variable` tabular numerals), and SVG charts.
 - **Backend:** Zero-framework Node.js 24 HTTP server ([scripts/serve.mjs](scripts/serve.mjs), [server/http.mjs](server/http.mjs)) serving the static client, `/healthz` probe, and same-origin JSON API backed by `node:sqlite`.
 - **On-device OCR:** Bundled Tesseract.js WASM worker and trained English data served from `/ocr/` under a strict Content Security Policy.
 
@@ -49,11 +53,19 @@ npm run dev
 npm run check
 ```
 
-Runs unit, parser, and API tests (`npm test`), TypeScript typecheck and Vite production build (`npm run build`), and Playwright end-to-end tests (`npm run test:browser`).
+Runs unit, parser, and API tests (`npm test`), TypeScript typecheck and Vite production build (`npm run build`), and Playwright end-to-end browser tests (`npm run test:browser`).
 
 ## Deploy
 
-Rema runs as a single Node.js 24 server writing to a local SQLite file (`REMA_DB_PATH`). Because SQLite requires a persistent writable disk, deploy the included [Dockerfile](Dockerfile) to any container host with a persistent volume (such as **Fly.io**, **Render**, or **Railway**) rather than a stateless serverless host like Vercel.
+Rema runs as a single Node.js 24 server writing to a local SQLite file (`REMA_DB_PATH`). Because SQLite needs a persistent writable disk, deploy the included [Dockerfile](Dockerfile) to a container host with a persistent volume (such as **Fly.io**, **Render**, or **Railway**) rather than a stateless serverless host like Vercel.
+
+### Fly.io (with included `fly.toml`)
+
+```sh
+fly launch --no-deploy --ha=false
+fly volumes create rema_data --size 1 --region sin
+fly deploy --ha=false
+```
 
 ### Docker (local or cloud)
 
@@ -79,4 +91,4 @@ Mount a persistent volume at `/data` and configure the health check path as `/he
 
 ## Data and privacy
 
-All data lives in your SQLite database file. Open **Workspace settings → Your data** to export a full JSON backup, download expenses as CSV, or permanently erase the workspace. Third-party attributions and licenses are listed in [public/third-party-notices.txt](public/third-party-notices.txt).
+All workspace data lives in your SQLite database file. Open **Workspace settings → Your data** to export a full JSON backup, download expenses as CSV, or permanently erase the workspace. Third-party attributions and licenses are listed in [public/third-party-notices.txt](public/third-party-notices.txt).

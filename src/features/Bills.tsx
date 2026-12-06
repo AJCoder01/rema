@@ -413,14 +413,7 @@ export default function Bills() {
     <>
       <div className="page-intro">
         <div>
-          <span className="kicker">Protected obligations &amp; payday cycles</span>
-          <h1>
-            Recurring <em>bills</em>
-            <span className="heading-dot">.</span>
-          </h1>
-          <p>
-            Rent, Wi-Fi, subscriptions and SIPs are walled off from Safe-to-Spend automatically every month.
-          </p>
+          <h1>Recurring bills</h1>
         </div>
         <div className="intro-actions">
           <button className="button ghost" onClick={() => setRollingOver(true)}>

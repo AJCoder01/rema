@@ -45,11 +45,7 @@ export default function Activity({ onExpense }: { onExpense: () => void }) {
     <>
       <div className="page-intro">
         <div>
-          <span className="kicker">Spending ledger</span>
-          <h1>
-            Activity<span className="heading-dot">.</span>
-          </h1>
-          <p>Every expense logged in this payday cycle. Edit or remove any entry to recalculate your runway.</p>
+          <h1>Activity</h1>
         </div>
         <div className="intro-actions">
           {state.expenses.length > 0 && (

@@ -483,13 +483,7 @@ export default function Decide() {
     <>
       <div className="page-intro">
         <div>
-          <span className="kicker">Purchase &amp; split simulator</span>
-          <h1>
-            Can I <em>afford</em> this<span className="heading-dot">?</span>
-          </h1>
-          <p>
-            Test any dinner, split bill or purchase before committing. Your bills and reserve stay protected.
-          </p>
+          <h1>Can I afford this?</h1>
         </div>
         <button
           className={'button ' + (openSim ? 'ghost' : 'primary')}

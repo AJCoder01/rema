@@ -141,8 +141,6 @@ if (dev) {
           '**/.git/**',
           '**/.rema/**',
           '**/*.sqlite*',
-          '**/.codex/**',
-          '**/.agents/**',
           '**/server/**',
           '**/test/**',
           '**/scripts/**',

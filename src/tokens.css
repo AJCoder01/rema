@@ -1,34 +1,54 @@
 :root {
   color-scheme: light;
-  --paper: #faf8f3;
-  --surface: #ffffff;
-  --surface-raised: #ffffff;
-  --tint: #f2eee5;
-  --ink: #181715;
-  --muted: #5c5952;
-  --subtle: #7b776e;
-  --line: #e4dfd5;
-  --line-strong: #cbc4b6;
-  --control-border: #c7c0b2;
-  --accent: #c84b31;
-  --accent-soft: #f9ece8;
-  --focus: #181715;
-  --mint: #146342;
-  --mint-bg: #e8f4ee;
-  --planned: #6e5a46;
-  --warn: #945207;
-  --warn-bg: #fbf2e4;
-  --danger: #b82920;
-  --danger-bg: #fcedeb;
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --paper: #ebf4f0;
+  --surface: rgba(255, 255, 255, 0.72);
+  --surface-solid: #ffffff;
+  --surface-raised: rgba(255, 255, 255, 0.86);
+  --glass: rgba(255, 255, 255, 0.56);
+  --glass-strong: rgba(255, 255, 255, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --tint: rgba(11, 24, 20, 0.055);
+  --input-bg: rgba(255, 255, 255, 0.7);
+  --obsidian: #0b1814;
+  --obsidian-fg: #ffffff;
+  --ink: #0b1814;
+  --muted: rgba(11, 24, 20, 0.62);
+  --subtle: rgba(11, 24, 20, 0.44);
+  --line: rgba(11, 24, 20, 0.09);
+  --line-strong: rgba(11, 24, 20, 0.18);
+  --control-border: rgba(11, 24, 20, 0.14);
+  --focus: #0b1814;
+  --mint: #0f8a5f;
+  --mint-bright: #10b981;
+  --mint-bg: rgba(16, 185, 129, 0.14);
+  --planned: #475569;
+  --warn: #b45309;
+  --warn-bright: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.15);
+  --danger: #dc2626;
+  --danger-bright: #f43f5e;
+  --danger-bg: rgba(244, 63, 94, 0.13);
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 30px;
   --radius-pill: 999px;
-  --shadow-sheet: 0 1px 2px rgba(24, 23, 21, 0.04), 0 8px 24px rgba(24, 23, 21, 0.05);
+  --shadow-card:
+    0 24px 60px -22px rgba(8, 40, 32, 0.16),
+    0 4px 16px -6px rgba(8, 40, 32, 0.06),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92);
+  --shadow-dial:
+    0 38px 90px -24px rgba(8, 42, 32, 0.24),
+    0 10px 26px -10px rgba(8, 42, 32, 0.11),
+    inset 0 2px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -10px 28px rgba(16, 185, 129, 0.08);
+  --shadow-pill:
+    0 6px 20px -8px rgba(8, 40, 32, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --body: 'Figtree Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --display: 'Figtree Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --serif: 'Instrument Serif', Georgia, serif;
-  --gutter: clamp(18px, 4.2vw, 56px);
-  --spread: min(1100px, 100% - 2 * var(--gutter));
+  --display: 'Outfit Variable', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --gutter: clamp(16px, 4vw, 48px);
+  --spread: min(1060px, 100% - 2 * var(--gutter));
   font-family: var(--body);
   color: var(--ink);
   background: var(--paper);
@@ -36,63 +56,186 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Cool Midnight Slate Dark Mode — rich twilight glass, never harsh #000 black */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #0f1720;
+  --surface: rgba(21, 31, 44, 0.68);
+  --surface-solid: #16212f;
+  --surface-raised: rgba(27, 40, 56, 0.84);
+  --glass: rgba(22, 34, 48, 0.62);
+  --glass-strong: rgba(30, 45, 64, 0.84);
+  --glass-border: rgba(186, 230, 253, 0.14);
+  --tint: rgba(226, 238, 250, 0.075);
+  --input-bg: rgba(15, 23, 34, 0.68);
+  --obsidian: #e2f1ec;
+  --obsidian-fg: #0c171c;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --subtle: #64748b;
+  --line: rgba(186, 230, 253, 0.11);
+  --line-strong: rgba(186, 230, 253, 0.24);
+  --control-border: rgba(186, 230, 253, 0.16);
+  --focus: #5eead4;
+  --mint: #34d399;
+  --mint-bright: #34d399;
+  --mint-bg: rgba(52, 211, 153, 0.14);
+  --planned: #94a3b8;
+  --warn: #fbbf24;
+  --warn-bright: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.15);
+  --danger: #fb7185;
+  --danger-bright: #fb7185;
+  --danger-bg: rgba(251, 113, 133, 0.16);
+  --shadow-card:
+    0 28px 70px -22px rgba(2, 6, 14, 0.62),
+    0 4px 16px -4px rgba(2, 6, 14, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --shadow-dial:
+    0 42px 96px -24px rgba(2, 6, 14, 0.72),
+    0 12px 30px -10px rgba(2, 6, 14, 0.45),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.18),
+    inset 0 -14px 36px rgba(20, 184, 166, 0.12);
+  --shadow-pill:
+    0 8px 24px -8px rgba(2, 6, 14, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Fixed Full-Viewport Silk Prism Aurora Canvas */
+.aurora-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.aurora-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.aurora-grain {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.042'/%3E%3C/svg%3E");
+}
+
+#root {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-foreground {
+  position: relative;
+  z-index: 1;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
+  gap: 10px;
   flex-shrink: 0;
   text-decoration: none;
   color: var(--ink);
 }
 
+.brand-orb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #5eead4 0%, #0f766e 58%, #042f2e 100%);
+  box-shadow:
+    0 4px 12px rgba(15, 118, 110, 0.35),
+    inset 0 1px 2px rgba(255, 255, 255, 0.72);
+  flex-shrink: 0;
+}
+
 .wordmark {
-  font: 400 28px/0.9 var(--serif);
-  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 18px/1 var(--display);
+  letter-spacing: -0.025em;
 }
 
-.wordmark i,
-.heading-dot {
-  font-style: normal;
-  color: var(--accent);
+/* Theme Switcher Pill */
+.theme-button {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--shadow-pill);
+  color: var(--muted);
+  flex-shrink: 0;
+  transition:
+    color 0.16s,
+    background-color 0.16s,
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.theme-button:hover {
+  color: var(--ink);
+  background: var(--glass-strong);
+  transform: translateY(-1px);
 }
 
-h1 em,
-h2 em {
-  font: italic 400 1.02em/0.96 var(--serif);
-  color: var(--accent);
+/* Sculptural Swiss Watchmaker Numerals (Outfit Variable Ultra-Light) */
+.money-sculpted {
+  display: inline-flex;
+  align-items: flex-start;
+  font-family: var(--display);
+  font-weight: 250;
+  letter-spacing: -0.048em;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+.money-sculpted .money-sym {
+  font-size: 0.36em;
+  font-weight: 300;
+  opacity: 0.44;
+  margin-top: 0.14em;
+  margin-right: 0.04em;
+  letter-spacing: 0;
+}
+.money-sculpted .money-whole {
+  font-size: 1em;
+}
+.money-sculpted .money-dec {
+  font-size: 0.34em;
+  font-weight: 300;
+  opacity: 0.4;
+  align-self: flex-end;
+  margin-bottom: 0.12em;
+  margin-left: 0.03em;
+  letter-spacing: -0.01em;
 }
 
 .line-link {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 44px;
   color: var(--ink);
   font-size: 14px;
-  font-weight: 560;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 4px;
-  transition:
-    text-decoration-color 0.14s,
-    color 0.14s;
+  font-weight: 540;
+  text-decoration: none;
+  transition: opacity 0.15s;
 }
-
 .line-link svg {
   width: 15px;
   height: 15px;
-  stroke-width: 1.75;
+  stroke-width: 1.85;
 }
-
 .line-link:hover {
-  color: var(--accent);
-  text-decoration-color: var(--accent);
+  opacity: 0.7;
 }
 
 @media (max-width: 750px) {
   :root {
     --gutter: 16px;
-  }
-  .wordmark {
-    font-size: 25px;
   }
 }

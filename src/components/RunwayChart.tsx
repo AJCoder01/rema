@@ -96,8 +96,8 @@ export default function RunwayChart({
       >
         <defs>
           <linearGradient id={`fill-${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0f6d45" stopOpacity="0.1" />
-            <stop offset="100%" stopColor="#0f6d45" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--mint-bright)" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="var(--mint-bright)" stopOpacity="0" />
           </linearGradient>
         </defs>
 
@@ -167,7 +167,7 @@ export default function RunwayChart({
           {dateLabel(points[points.length - 1].date)}
         </text>
         <text x={pad.left} y={Math.max(pad.top + 12, zeroY - 6)} className="runway-axis-zero">
-          Reserve floor ({money(0)} flex)
+          {money(0)} floor
         </text>
 
         {/* Pointer scrubber columns */}
