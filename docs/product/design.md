@@ -1,27 +1,21 @@
 # Rema’s interface
 
-## Reference
+## Visual direction
 
-The [opening screen](setup.webp) adapts [Askane Agency](https://www.askane.agency/), listed on [Awwwards](https://www.awwwards.com/sites/askane-agency-1). The black dot field, left-aligned question, italic last line, portrait lens and lower-left film link follow Askane’s composition. Rema uses its own implementation, wording and navigation. Figtree and Instrument Serif are served locally.
+Rema uses a warm archival ledger layout built around editorial typography, 1px hairline rules, elevated white paper sheets, and tabular numerals:
 
-## How the portrait works
+- **Surfaces & ink:** Warm Archival Paper (`#faf8f3`), elevated crisp sheets (`#ffffff`), soft sand tint (`#f2eee5`), espresso ink (`#181715`), muted graphite (`#5c5952`), and hairline borders (`#e4ded2`).
+- **Typography:** `Instrument Serif` (with vermilion italic accents) for the wordmark and primary display headings paired with `Figtree Variable` (`tabular-nums`) for all numbers, forms, and ledger tables.
+- **Colour semantics:** Vermilion-terracotta (`#c84b31`) acts as the signature brand mark, active route indicator, and slider thumb. Financial states use calm forest green (`#146342`) for safe surplus, ochre (`#945207`) when a decision lowers tomorrow’s pace, and crimson (`#b82920`) for shortfalls.
 
-The source is [Statens Museum for Kunst’s scan of a plaster cast of David](https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti,_Hoved_fra_statuen_af_David,_,_KAS2232,_Statens_Museum_for_Kunst,_3D_model.stl), accession KAS2232, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The [notices](../../public/third-party-notices.txt) include the model, fonts and libraries.
+The client ships without 3D engines, animation libraries, decorative imagery, or WebGL canvases so initial paint and route transitions remain immediate across mobile and desktop viewports.
 
-The original STL contains 1,083,370 triangles. The [browser mesh](../../public/david.glb) has 90,000 triangles, 16-bit positions and ambient shading stored in vertex colours. It weighs about 1 MB. The scene mirrors the cast so it looks towards the question.
+## Signature interactions
 
-The [Three.js scene](../../src/portrait/scene.ts) lights the mesh into a texture. A [second pass](../../src/portrait/shaders.ts) prints that texture as dots, except inside the lens where it bends and magnifies the smooth surface. GSAP eases the entrance, model rotation and lens movement. Scrolling changes the view. Rendering stops when movement settles or the cover leaves the viewport.
+- **15-day Payday Pace Tape ([DaybookCover.tsx](../../src/components/DaybookCover.tsx), [setup.css](../../src/components/setup.css)):** The landing hero pairs a compact asymmetric statement and technical spec strip with a live daily ledger sheet. Dragging the spend slider or choosing a sample scenario recalculates an interactive 15-day pace chart (`Day 1` spent vs. allowance and `Days 2–15` daily pace) with per-day hover and keyboard focus inspection.
+- **Daybook keyboard shortcuts ([App.tsx](../../src/App.tsx), [Today.tsx](../../src/Today.tsx)):** Inside the daybook, pressing `N` opens the Log Expense dialog and `S` opens local UPI SMS/screenshot capture (ignored when typing in inputs or when another dialog is open).
 
-The [portrait component](../../src/portrait/Portrait.tsx) shows a still frame first. It loads the renderer and mesh only when motion is allowed and WebGL 2 is available. The renderer adds roughly 153 kB of compressed JavaScript on those visits. The two WebP frames also cover a failed model request or lost graphics context. On phones and tall tablets the portrait sits below the buttons so the question remains readable.
+## Opening transition and audio
 
-## Using the planner
-
-The home page shows the cover. New visitors can review a balance and end date before saving. Reloading discards an unsaved draft. People with a plan see links to their existing sections. Bookmark `/#/today` to skip the cover. The walkthrough plays a local recording made in a separate workspace. Watching it creates no financial records.
-
-The [daybook](daybook.webp) shows flexible money, a daily allowance and a link to check an outing. Each budget segment has a text label and rupee amount. A shortfall is labelled as a gap to cover. Long balances scale with the available width so the paise stay on the same line.
-
-## Checking changes
-
-Run `npm run check` with `REMA_REQUIRE_WEBGL=1` on a WebGL 2 machine. The [browser tests](../../test/browser/journey.test.mjs) compare frames before and after a pointer move, change the motion preference while the page is open, exercise the still without WebGL simulate a shader failure and check video byte ranges. Browsers with H.264 support also seek through the recording.
-
-When changing the camera or lighting, capture the settled cover without the header, copy or film button at 1440 × 900 and 390 × 844. Keep the full desktop frame. Crop the phone frame from the bottom edge of the buttons down. Save the two WebP files under [public/images](../../public/images) and compare with reduced motion enabled.
+- **Opening loader ([opening.css](../../src/opening.css), [useOpening.ts](../../src/components/useOpening.ts)):** Initial cover visits show a warm paper screen with the serif `rema.` wordmark and a 1px progress rule, then fade out over 240 ms once fonts and initial state resolve. Any user input, bookmarked route, or `prefers-reduced-motion: reduce` removes it immediately.
+- **Background music ([Music.tsx](../../src/components/Music.tsx), [music.css](../../src/components/music.css)):** Optional playback of Chopin’s Prelude in E minor (piano by Ivan Ilić, CC BY 3.0) uses `preload="none"` so the MP3 is only downloaded when turned on. Volume fades smoothly in and out, pauses when the tab hides, and surfaces a retry state on load failure.

@@ -1,0 +1,63 @@
+/* Fast archival-paper loader that fades cleanly once fonts and state are ready. */
+#opening {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: #faf8f3;
+  color: #181715;
+  pointer-events: none;
+  user-select: none;
+  opacity: 1;
+  transition: opacity 0.24s ease-out;
+}
+
+.opening-inner {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+.opening-word {
+  font: 400 38px/0.92 'Instrument Serif', Georgia, serif;
+  letter-spacing: -0.02em;
+}
+.opening-word i {
+  font-style: normal;
+  color: #c84b31;
+}
+
+.opening-line {
+  display: block;
+  width: 92px;
+  height: 1.5px;
+  background: #e4dfd5;
+  overflow: hidden;
+}
+
+.opening-line i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #181715;
+  transform-origin: left center;
+  transform: scaleX(0.15);
+  transition: transform 0.22s ease-out;
+}
+
+#opening.revealing {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  #opening {
+    display: none;
+  }
+}
+
+@media (scripting: none) {
+  #opening {
+    display: none;
+  }
+}

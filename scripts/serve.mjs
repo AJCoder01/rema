@@ -17,7 +17,11 @@ if (!dev)
   await access(join(dist, 'index.html')).catch(() => {
     throw new Error('Run npm run build before npm start.');
   });
-const api = createApi({ databasePath, publicOrigin: process.env.REMA_PUBLIC_ORIGIN });
+const api = createApi({
+  databasePath,
+  publicOrigin: process.env.REMA_PUBLIC_ORIGIN,
+  trustProxy: process.env.REMA_TRUST_PROXY === '1',
+});
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -25,9 +29,9 @@ const mime = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
-  '.glb': 'model/gltf-binary',
-  '.mp4': 'video/mp4',
+  '.mp3': 'audio/mpeg',
   '.png': 'image/png',
+  '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
   '.gz': 'application/octet-stream',
@@ -43,7 +47,7 @@ async function sendFile(req, res, file, cache) {
   const headers = { 'Content-Type': type, 'Content-Length': info.size, 'Cache-Control': cache };
   let range;
   // Media players use single byte ranges to start playback and seek.
-  if (type === 'video/mp4') {
+  if (type === 'video/mp4' || type === 'audio/mpeg') {
     headers['Accept-Ranges'] = 'bytes';
     const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (req.method === 'GET' && match && (match[1] || match[2])) {
@@ -86,6 +90,10 @@ const server = createServer(async (req, res) => {
         'Content-Security-Policy',
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       );
+    if (req.url === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : '{"ok":true}');
+    }
     if (await api.handle(req, res)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'Method not allowed');
     let path;

@@ -1,80 +1,125 @@
-import type { BasketView } from './basket/types';
-
-export type Category = 'outing' | 'grocery' | 'bills' | 'other';
-export type View = 'today' | 'outings' | 'pantry' | 'basket' | 'activity';
+export type Category = 'food' | 'travel' | 'shopping' | 'bills' | 'other';
+export type View = 'today' | 'decide' | 'bills' | 'activity';
 
 export interface Plan {
   name: string;
-  locality: string;
+  payday: number;
+  cycleStart: string;
   endDate: string;
   openingPaise: number;
-  groceryPaise: number;
-  billsPaise: number;
   reservePaise: number;
-  proteinGoalG: number | null;
 }
+
 export interface Summary {
   balancePaise: number;
   availablePaise: number;
-  groceryLeftPaise: number;
-  billsLeftPaise: number;
+  protectedBillsPaise: number;
+  billsSpentPaise: number;
+  flexibleSpentPaise: number;
   reservePaise: number;
   heldPaise: number;
   spentPaise: number;
+  spentTodayFlexiblePaise: number;
+  dailyAllowancePaise: number;
+  safeTodayPaise: number;
+  tomorrowPacePaise: number;
+  dailyAveragePaise: number;
   daysLeft: number;
+  daysTotal: number;
+  cycleEnded: boolean;
   shortfallPaise: number;
   reserveShortfallPaise: number;
 }
+
+export interface RunwayPoint {
+  date: string;
+  paise: number;
+  projected: boolean;
+}
+
+export interface RecurringBill {
+  id: string;
+  title: string;
+  amountPaise: number;
+  dueDay: number;
+  paidExpenseId: string | null;
+}
+
 export interface Expense {
   id: string;
   title: string;
   category: Category;
   amountPaise: number;
   date: string;
-  outingId?: string;
+  decisionId?: string;
+  billId?: string;
 }
-export interface Outing {
+
+export interface Decision {
   id: string;
   title: string;
-  venue: string;
-  foodPaise: number;
-  travelPaise: number;
+  category: Category;
+  totalCostPaise: number;
+  splitCount: number;
+  yourSharePaise: number;
+  extraPaise: number;
   date: string;
   status: 'planned' | 'recorded' | 'cancelled';
   actualPaise?: number;
 }
-export interface PantryItem {
+
+export interface DecisionPreview {
+  version: number;
+  totalCostPaise: number;
+  splitCount: number;
+  yourSharePaise: number;
+  extraPaise: number;
+  totalPaise: number;
+  safeTodayBeforePaise: number;
+  safeTodayAfterPaise: number;
+  dailyRateBeforePaise: number;
+  dailyRateAfterPaise: number;
+  remainingFlexiblePaise: number;
+  shortfallPaise: number;
+  verdict: 'comfortable' | 'tight' | 'stretch' | 'over';
+  runwayBefore: RunwayPoint[];
+  runwayAfter: RunwayPoint[];
+}
+
+export interface CycleArchive {
   id: string;
   name: string;
-  quantityG: number;
-  servingG: number;
-  proteinPer100G: number | null;
+  cycleStart: string;
+  endDate: string;
+  openingPaise: number;
+  spentPaise: number;
+  billsSpentPaise: number;
+  flexibleLeftPaise: number;
+  reservePaise: number;
+  expenseCount: number;
+  closedOn: string;
 }
+
 interface WorkspaceIdentity {
   workspaceId: string;
   version: number;
   today: string;
 }
+
 export interface SetupState extends WorkspaceIdentity {
   mode: 'setup';
   hasPreviousData: boolean;
 }
-export type DaybookState = SetupState | WorkspaceState;
+
 export interface WorkspaceState extends WorkspaceIdentity {
   mode: 'personal';
   plan: Plan;
   summary: Summary;
+  runway: RunwayPoint[];
+  bills: RecurringBill[];
+  decisions: Decision[];
   expenses: Expense[];
-  outings: Outing[];
-  pantry: PantryItem[];
-  consumption: {
-    id: string;
-    pantryItemId: string;
-    name: string;
-    quantityG: number;
-    proteinG: number | null;
-    date: string;
-  }[];
-  nutritionToday: { knownProteinG: number; unknownPortions: number };
-  basket: BasketView;
+  cycles: CycleArchive[];
 }
+
+export type DaybookState = SetupState | WorkspaceState;

@@ -1,6 +1,5 @@
 import { openStore, sessionSeconds } from './store.mjs';
-import { currentDay, hasPreviousData, previewOuting, problem, summarize, viewWorkspace } from './planner.mjs';
-import { proteinOptions } from './basket.mjs';
+import { currentDay, hasPreviousData, previewDecision, problem, viewWorkspace } from './planner.mjs';
 
 const cookieName = 'rema_workspace';
 const maxBytes = 32 * 1024;
@@ -27,7 +26,7 @@ async function body(req) {
   return parsed;
 }
 
-export function createApi({ databasePath, clock = Date.now, publicOrigin }) {
+export function createApi({ databasePath, clock = Date.now, publicOrigin, trustProxy = false }) {
   const store = openStore(databasePath);
   return {
     close: () => store.close(),
@@ -36,7 +35,11 @@ export function createApi({ databasePath, clock = Date.now, publicOrigin }) {
       if (!path.startsWith('/api/')) return false;
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      const origin = publicOrigin || (req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
+      const forwardedProto = trustProxy
+        ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase()
+        : '';
+      const proto = forwardedProto === 'https' || req.socket.encrypted ? 'https://' : 'http://';
+      const origin = publicOrigin || proto + req.headers.host;
       const token = (req.headers.cookie || '')
         .split(';')
         .map((v) => v.trim())
@@ -80,16 +83,10 @@ export function createApi({ databasePath, clock = Date.now, publicOrigin }) {
         }
         if (req.method !== 'POST') throw problem(405, 'Unsupported request method.');
         const payload = await body(req);
-        if (path === '/api/preview/outing' || path === '/api/preview/protein') {
+        if (path === '/api/preview/decision') {
           const state = store.read(token, now);
           if (!state) throw problem(401, 'Open your workspace first.');
-          const preview = path.endsWith('/protein')
-            ? proteinOptions(
-                state.basket,
-                { today, pantry: state.pantry, plan: state.plan, summary: summarize(state, today) },
-                payload,
-              )
-            : previewOuting(state, payload, today);
+          const preview = previewDecision(state, payload, today);
           res.end(JSON.stringify({ ...preview, version: state.version }));
         } else {
           const match = /^\/api\/actions\/([a-z.]+)$/.exec(path);
@@ -102,7 +99,7 @@ export function createApi({ databasePath, clock = Date.now, publicOrigin }) {
         const status =
           Number.isInteger(error.status) && error.status >= 400 && error.status < 500 ? error.status : 500;
         const message =
-          status === 500 ? 'The daybook could not save this change. Please try again.' : error.message;
+          status === 500 ? 'Rema could not save this change. Please try again.' : error.message;
         res.writeHead(status).end(JSON.stringify({ error: { message } }));
       }
       return true;

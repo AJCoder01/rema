@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.github
+.rema
+output
+test
+docs
+*.sqlite
+*.sqlite-*
+*.log
+.DS_Store

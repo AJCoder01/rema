@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A personal daybook for outings, groceries and the days until payday.",
+  "description": "Local-first Safe-to-Spend personal cashflow app with recurring bills, bill-split previews, and on-device UPI OCR.",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -20,17 +20,14 @@
     "@fontsource-variable/figtree": "^5.3.0",
     "@fontsource/instrument-serif": "^5.3.0",
     "@tesseract.js-data/eng": "^1.0.0",
-    "gsap": "^3.15.0",
     "lucide-react": "^1.86.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tesseract.js": "^7.0.0",
-    "three": "^0.185.1"
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.185.4",
     "@vitejs/plugin-react": "^6.3.1",
     "playwright": "^1.65.2",
     "typescript": "^7.0.2",

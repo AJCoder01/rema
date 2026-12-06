@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DaybookState, WorkspaceState } from './types';
 import Setup from './components/Setup';
+import useOpening from './components/useOpening';
 
 export class RequestError extends Error {
   status: number;
@@ -37,6 +38,7 @@ export function useWorkspace(): WorkspaceContext {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DaybookState | null>(null);
   const [error, setError] = useState('');
+  useOpening(Boolean(state), Boolean(error));
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
   const current = useRef<DaybookState | null>(null);
@@ -157,7 +159,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return (
       <main className="boot">
         <div className="boot-wordmark">
-          <span className="wordmark">rema.</span>
+          <span className="wordmark">
+            rema<span className="heading-dot">.</span>
+          </span>
         </div>
         {error ? (
           <>
@@ -170,7 +174,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             </button>
           </>
         ) : (
-          <p role="status">Opening your daybook…</p>
+          <div className="boot-loading" role="status">
+            <span className="loading-track" aria-hidden="true">
+              <span />
+            </span>
+            <p>Opening your daybook…</p>
+          </div>
         )}
       </main>
     );

@@ -11,9 +11,7 @@
 /.credentials/
 /.aws/credentials
 
-# Machine-specific tool settings
-/.codex/config.local.toml
-/.mcp.local.json
+# Machine-specific editor settings
 /.idea/workspace.xml
 /.idea/shelf/
 /.vscode/*.local.json

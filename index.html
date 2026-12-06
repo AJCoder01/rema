@@ -3,15 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0b0b0e" />
+    <meta name="theme-color" content="#faf8f3" />
     <meta
       name="description"
-      content="Plan spending until payday, check outings and compare grocery costs using your own prices."
+      content="Set aside rent, fixed bills, and savings first. Know what is safe to spend today until payday."
     />
     <link rel="icon" type="image/svg+xml" href="/rema.svg" />
-    <title>Rema · Personal spending planner</title>
+    <link rel="stylesheet" href="/src/opening.css" />
+    <title>Rema — Safe-to-spend daily cashflow</title>
   </head>
   <body>
+    <div id="opening" aria-hidden="true">
+      <div class="opening-inner">
+        <span class="opening-word">rema<i>.</i></span>
+        <span class="opening-line"><i id="opening-fill"></i></span>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to use Rema.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

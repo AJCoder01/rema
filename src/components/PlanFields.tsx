@@ -1,113 +1,113 @@
+import { useState } from 'react';
 import type { Plan } from '../types';
-import { toPaise } from '../utils';
+import { nextPaydayEndDate, ordinalDay, toPaise } from '../utils';
 
-export function planValues(form: HTMLFormElement): Plan {
+export interface PlanDraftValues {
+  name: string;
+  payday: number;
+  endDate: string;
+  openingPaise: number;
+  reservePaise: number;
+}
+
+export function planValues(form: HTMLFormElement, today: string): PlanDraftValues {
   const data = new FormData(form);
-  const protein = String(data.get('protein')).trim();
+  const payday = Number(data.get('payday') || 1);
+  const rawEnd = String(data.get('endDate') || '').trim();
   return {
-    name: String(data.get('name')).trim() || 'My plan',
-    locality: String(data.get('locality')).trim(),
-    endDate: String(data.get('endDate')),
+    name: String(data.get('name') ?? '').trim() || 'Personal',
+    payday,
+    endDate: rawEnd || nextPaydayEndDate(today, payday),
     openingPaise: toPaise(data.get('opening')),
-    groceryPaise: toPaise(data.get('grocery')),
-    billsPaise: toPaise(data.get('bills')),
     reservePaise: toPaise(data.get('reserve')),
-    proteinGoalG: protein ? Number(protein) : null,
   };
 }
 
-function Amount({ label, name, value }: { label: string; name: string; value?: number }) {
-  return (
-    <label className="field">
-      {label}
-      <span className="input-affix">
-        <span aria-hidden="true">₹</span>
-        <input
-          name={name}
-          type="number"
-          inputMode="decimal"
-          min="0"
-          max="100000000"
-          step="0.01"
-          defaultValue={value === undefined ? undefined : value / 100}
-          placeholder={name === 'opening' ? '0.00' : '0'}
-          required={name === 'opening'}
-        />
-      </span>
-    </label>
-  );
-}
-
 export default function PlanFields({ today, plan }: { today: string; plan?: Plan }) {
-  const preferences = (
-    <div className="plan-preferences">
-      <label className="field">
-        Plan name
-        <input name="name" maxLength={120} defaultValue={plan?.name} placeholder="My plan" />
-      </label>
-      <label className="field">
-        Grocery locality
-        <input
-          name="locality"
-          maxLength={120}
-          defaultValue={plan?.locality}
-          placeholder="City or neighbourhood"
-        />
-      </label>
-      <label className="field">
-        Daily protein goal (g)
-        <input
-          name="protein"
-          onInvalid={(event) => event.currentTarget.closest('details')?.setAttribute('open', '')}
-          type="number"
-          min="1"
-          max="500"
-          step="0.1"
-          inputMode="decimal"
-          defaultValue={plan?.proteinGoalG ?? undefined}
-          placeholder="Optional"
-        />
-      </label>
-    </div>
-  );
+  const [payday, setPayday] = useState(plan?.payday ?? 1);
+  const [endDate, setEndDate] = useState(plan?.endDate ?? nextPaydayEndDate(today, plan?.payday ?? 1));
+  const [customDate, setCustomDate] = useState(false);
+
   return (
     <>
       <div className="form-grid plan-basics">
-        <Amount
-          label={plan ? 'Opening balance' : 'Money available now'}
-          name="opening"
-          value={plan?.openingPaise}
-        />
         <label className="field">
-          Plan through
+          {plan ? 'Opening balance' : 'Money available now'}
+          <span className="input-affix">
+            <span aria-hidden="true">₹</span>
+            <input
+              name="opening"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="100000000"
+              step="0.01"
+              defaultValue={plan === undefined ? undefined : plan.openingPaise / 100}
+              placeholder="e.g. 25000"
+              required
+            />
+          </span>
+        </label>
+        <label className="field">
+          Monthly payday
+          <select
+            name="payday"
+            value={payday}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setPayday(next);
+              if (!customDate) setEndDate(nextPaydayEndDate(today, next));
+            }}
+          >
+            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>
+                {ordinalDay(d)} of every month
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="form-grid">
+        <label className="field">
+          Cycle runs through
           <input
             type="date"
             name="endDate"
             min={today}
             max="9999-12-31"
+            value={endDate}
+            onChange={(e) => {
+              setCustomDate(true);
+              setEndDate(e.target.value);
+            }}
             required
-            defaultValue={plan?.endDate}
           />
+          <small>Auto-set to the day before your next payday.</small>
+        </label>
+        <label className="field">
+          Savings reserve (optional)
+          <span className="input-affix">
+            <span aria-hidden="true">₹</span>
+            <input
+              name="reserve"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="100000000"
+              step="0.01"
+              defaultValue={plan === undefined ? undefined : plan.reservePaise / 100}
+              placeholder="0"
+            />
+          </span>
+          <small>Kept untouched throughout the cycle.</small>
         </label>
       </div>
-      <fieldset className="plan-allocations">
-        <legend>
-          Set money aside <span>Optional</span>
-        </legend>
-        <div>
-          <Amount label="Groceries" name="grocery" value={plan?.groceryPaise} />
-          <Amount label="Bills" name="bills" value={plan?.billsPaise} />
-          <Amount label="Reserve" name="reserve" value={plan?.reservePaise} />
-        </div>
-      </fieldset>
-      {plan ? (
-        preferences
-      ) : (
-        <details className="setup-preferences">
-          <summary>Plan name, locality and protein goal</summary>
-          {preferences}
-        </details>
-      )}
+
+      <label className="field">
+        Workspace name (optional)
+        <input name="name" maxLength={80} defaultValue={plan?.name ?? ''} placeholder="e.g. Personal" />
+      </label>
     </>
   );
 }

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { applyBasketAction, createBasket, viewBasket } from './basket.mjs';
 
-const categories = new Set(['outing', 'grocery', 'bills', 'other']);
+export const categories = new Set(['food', 'travel', 'shopping', 'bills', 'other']);
 const dayMs = 86_400_000;
 const moneyLimit = 1_000_000_000_000;
+const maxBills = 40;
+const maxCycles = 24;
+
 const indianDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata',
   year: 'numeric',
@@ -17,6 +19,38 @@ export function problem(status, message) {
 
 export function currentDay(instant) {
   return indianDay.format(new Date(instant));
+}
+
+export function addDays(isoDate, offset) {
+  const date = new Date(`${isoDate}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+export function daysBetween(startIso, endIso) {
+  return Math.round((Date.parse(`${endIso}T00:00:00Z`) - Date.parse(`${startIso}T00:00:00Z`)) / dayMs);
+}
+
+/**
+ * Computes the last inclusive spending day before the next monthly payday (1..28).
+ * Example: today 2026-12-06 with payday 1 -> next payday 2027-01-01 -> endDate 2026-12-31.
+ */
+export function nextCycleEndDate(today, payday) {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7)); // 1..12
+  const currentDom = Number(today.slice(8, 10));
+  let targetYear = year;
+  let targetMonth = month;
+  if (currentDom >= payday) {
+    targetMonth += 1;
+    if (targetMonth > 12) {
+      targetMonth = 1;
+      targetYear += 1;
+    }
+  }
+  const nextPayday = new Date(Date.UTC(targetYear, targetMonth - 1, payday, 12, 0, 0));
+  nextPayday.setUTCDate(nextPayday.getUTCDate() - 1);
+  return nextPayday.toISOString().slice(0, 10);
 }
 
 function record(value, label) {
@@ -41,15 +75,9 @@ function paise(value, label, { positive = false } = {}) {
   return value;
 }
 
-function grams(value, label, { allowZero = false, max = 10_000_000 } = {}) {
-  if (
-    !Number.isFinite(value) ||
-    value < 0 ||
-    (!allowZero && value === 0) ||
-    value > max ||
-    value !== Math.round(value * 1000) / 1000
-  ) {
-    throw problem(400, `Enter a valid number of grams for ${label}, to at most three decimal places.`);
+function integer(value, label, min, max) {
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw problem(400, `Enter a whole number between ${min} and ${max} for ${label}.`);
   }
   return value;
 }
@@ -67,94 +95,217 @@ function day(value, label, { earliest, latest } = {}) {
   return value;
 }
 
-function readPlan(input, today) {
+function readPlan(input, today, existingStart) {
+  const payday = input.payday == null ? 1 : integer(input.payday, 'payday', 1, 28);
+  const endDate = input.endDate
+    ? day(input.endDate, 'Cycle end date', { earliest: today })
+    : nextCycleEndDate(today, payday);
   return {
-    name: text(input.name, 'plan name'),
-    locality: text(input.locality, 'locality', { optional: true }),
-    endDate: day(input.endDate, 'Plan end', { earliest: today }),
-    openingPaise: paise(input.openingPaise, 'opening budget'),
-    groceryPaise: paise(input.groceryPaise, 'groceries'),
-    billsPaise: paise(input.billsPaise, 'bills'),
-    reservePaise: paise(input.reservePaise, 'reserve'),
-    proteinGoalG: input.proteinGoalG == null ? null : grams(input.proteinGoalG, 'your optional goal'),
+    name: text(input.name ?? 'Personal', 'plan name', { max: 80 }),
+    payday,
+    cycleStart: existingStart && existingStart <= today ? existingStart : today,
+    endDate,
+    openingPaise: paise(input.openingPaise, 'opening balance'),
+    reservePaise: paise(input.reservePaise ?? 0, 'savings reserve'),
   };
 }
 
-function pantryItem(input) {
+function readBillInput(input) {
+  record(input, 'recurring bill');
   return {
-    name: text(input.name, 'item name'),
-    quantityG: grams(input.quantityG, 'quantity', { allowZero: true }),
-    servingG: grams(input.servingG, 'serving'),
-    proteinPer100G:
-      input.proteinPer100G == null
-        ? null
-        : grams(input.proteinPer100G, 'protein per 100 g', { allowZero: true, max: 100 }),
+    title: text(input.title, 'bill name', { max: 80 }),
+    amountPaise: paise(input.amountPaise, 'bill amount', { positive: true }),
+    dueDay: integer(input.dueDay ?? 1, 'due day', 1, 31),
   };
+}
+
+function normalizeLegacyWorkspace(state, today) {
+  if (state.mode !== 'personal' || Array.isArray(state.bills)) return state;
+  const legacyPlan = state.plan ?? {};
+  const mapCategory = (cat) => {
+    if (cat === 'grocery' || cat === 'outing') return 'food';
+    if (cat === 'bills') return 'bills';
+    return 'other';
+  };
+  const bills = [];
+  if (Number.isSafeInteger(legacyPlan.billsPaise) && legacyPlan.billsPaise > 0) {
+    bills.push({ id: randomUUID(), title: 'Fixed bills', amountPaise: legacyPlan.billsPaise, dueDay: 1, paidExpenseId: null });
+  }
+  const decisions = (state.outings ?? []).map((o) => ({
+    id: o.id,
+    title: o.title,
+    category: 'shopping',
+    totalCostPaise: o.foodPaise,
+    splitCount: 1,
+    yourSharePaise: o.foodPaise,
+    extraPaise: o.travelPaise,
+    date: o.date,
+    status: o.status,
+    ...(o.actualPaise !== undefined ? { actualPaise: o.actualPaise } : {}),
+  }));
+  const expenses = (state.expenses ?? []).map((e) => ({
+    id: e.id,
+    title: e.title,
+    category: mapCategory(e.category),
+    amountPaise: e.amountPaise,
+    date: e.date,
+    ...(e.outingId ? { decisionId: e.outingId } : {}),
+  }));
+  state.plan = {
+    name: legacyPlan.name || 'Personal',
+    payday: 1,
+    cycleStart: today,
+    endDate: legacyPlan.endDate || nextCycleEndDate(today, 1),
+    openingPaise: legacyPlan.openingPaise ?? 0,
+    reservePaise: legacyPlan.reservePaise ?? 0,
+  };
+  state.bills = bills;
+  state.decisions = decisions;
+  state.expenses = expenses;
+  state.cycles = [];
+  delete state.outings;
+  delete state.pantry;
+  delete state.consumption;
+  delete state.basket;
+  return state;
 }
 
 export function createWorkspace() {
   return { workspaceId: randomUUID(), version: 1, mode: 'setup' };
 }
 
-// Older versions let people edit the built-in example. Keep those edits exportable
-// until the owner explicitly replaces them, without mixing them into a new plan.
 export function hasPreviousData(state) {
   return state.mode === 'demo' && state.version > 1;
 }
 
 function requirePlan(state) {
-  if (state.mode !== 'personal') throw problem(409, 'Start your plan before using the daybook.');
+  if (state.mode !== 'personal') throw problem(409, 'Start your plan before using Rema.');
+}
+
+function decisionHold(decision) {
+  return decision.yourSharePaise + decision.extraPaise;
+}
+
+function buildRunway(state, summary, today, extraDeductionPaise = 0) {
+  const start = state.plan.cycleStart <= today ? state.plan.cycleStart : today;
+  const end = state.plan.endDate >= today ? state.plan.endDate : today;
+  const totalSpan = Math.max(0, daysBetween(start, end));
+  const flexibleSpendByDay = new Map();
+  let billsSpent = 0;
+  for (const expense of state.expenses) {
+    if (expense.category === 'bills') {
+      billsSpent += expense.amountPaise;
+    } else {
+      const d = expense.date < start ? start : expense.date;
+      flexibleSpendByDay.set(d, (flexibleSpendByDay.get(d) ?? 0) + expense.amountPaise);
+    }
+  }
+  const initialFlexiblePool =
+    state.plan.openingPaise -
+    billsSpent -
+    summary.protectedBillsPaise -
+    summary.reservePaise -
+    summary.heldPaise;
+
+  const pastSpan = Math.max(0, daysBetween(start, today));
+  const futureSpan = Math.max(0, daysBetween(today, end));
+  const allPoints = [];
+  let running = initialFlexiblePool;
+  for (let i = 0; i <= pastSpan; i++) {
+    const d = addDays(start, i);
+    running -= flexibleSpendByDay.get(d) ?? 0;
+    const isToday = d === today;
+    allPoints.push({
+      date: d,
+      paise: isToday ? running - extraDeductionPaise : running,
+      projected: false,
+    });
+  }
+  const todayFlexibleAfter = summary.availablePaise - extraDeductionPaise;
+  if (futureSpan > 0) {
+    const startVal = todayFlexibleAfter;
+    const endVal = startVal > 0 ? 0 : startVal;
+    for (let i = 1; i <= futureSpan; i++) {
+      const d = addDays(today, i);
+      const frac = i / futureSpan;
+      const projectedPaise = Math.round(startVal + (endVal - startVal) * frac);
+      allPoints.push({ date: d, paise: projectedPaise, projected: true });
+    }
+  }
+  // Keep payload crisp on unusually long custom ranges while always preserving start, today, and end.
+  if (allPoints.length <= 45) return allPoints;
+  const step = Math.ceil(totalSpan / 40);
+  return allPoints.filter(
+    (pt, index) => index === 0 || index === allPoints.length - 1 || pt.date === today || index % step === 0,
+  );
 }
 
 export function summarize(state, today) {
   requirePlan(state);
+  normalizeLegacyWorkspace(state, today);
   let spentPaise = 0;
-  let grocerySpent = 0;
-  let billsSpent = 0;
+  let billsSpentPaise = 0;
+  let flexibleSpentPaise = 0;
+  let spentTodayFlexiblePaise = 0;
   for (const expense of state.expenses) {
     spentPaise += expense.amountPaise;
-    if (expense.category === 'grocery') grocerySpent += expense.amountPaise;
-    if (expense.category === 'bills') billsSpent += expense.amountPaise;
+    if (expense.category === 'bills') {
+      billsSpentPaise += expense.amountPaise;
+    } else {
+      flexibleSpentPaise += expense.amountPaise;
+      if (expense.date === today) spentTodayFlexiblePaise += expense.amountPaise;
+    }
   }
-  const { openingPaise, groceryPaise, billsPaise, reservePaise, endDate } = state.plan;
-  const balancePaise = openingPaise - spentPaise;
-  const groceryLeftPaise = Math.max(0, groceryPaise - grocerySpent);
-  const billsLeftPaise = Math.max(0, billsPaise - billsSpent);
-  const heldPaise = state.outings.reduce(
-    (held, outing) => (outing.status === 'planned' ? held + outing.foodPaise + outing.travelPaise : held),
+  const protectedBillsPaise = state.bills.reduce(
+    (sum, bill) => (bill.paidExpenseId === null ? sum + bill.amountPaise : sum),
     0,
   );
-  const availablePaise = balancePaise - groceryLeftPaise - billsLeftPaise - reservePaise - heldPaise;
+  const heldPaise = state.decisions.reduce(
+    (sum, item) => (item.status === 'planned' ? sum + decisionHold(item) : sum),
+    0,
+  );
+  const { openingPaise, reservePaise, endDate, cycleStart } = state.plan;
+  const balancePaise = openingPaise - spentPaise;
+  const availablePaise = balancePaise - protectedBillsPaise - reservePaise - heldPaise;
   if (
     !Number.isSafeInteger(spentPaise) ||
+    !Number.isSafeInteger(protectedBillsPaise) ||
     !Number.isSafeInteger(heldPaise) ||
     !Number.isSafeInteger(availablePaise)
   ) {
     throw problem(422, 'These amounts exceed the supported planning range.');
   }
-  // A plan through today still covers one spending day. Overdue holds remain until reconciled.
-  const daysLeft = Math.max(0, Math.round((Date.parse(endDate) - Date.parse(today)) / dayMs) + 1);
+  const cycleEnded = today > endDate;
+  const daysLeft = cycleEnded ? 0 : daysBetween(today, endDate) + 1;
+  const daysTotal = Math.max(1, daysBetween(cycleStart, endDate) + 1);
   const shortfallPaise = Math.max(0, -availablePaise);
+  const flexibleAtStartOfToday = availablePaise + spentTodayFlexiblePaise;
+  const dailyAllowancePaise = daysLeft > 0 ? Math.floor(Math.max(0, flexibleAtStartOfToday) / daysLeft) : 0;
+  const rawSafeToday = daysLeft > 0 ? dailyAllowancePaise - spentTodayFlexiblePaise : 0;
+  const safeTodayPaise = availablePaise < 0 ? Math.min(0, rawSafeToday) : rawSafeToday;
+  const tomorrowPacePaise =
+    daysLeft > 1 ? Math.floor(Math.max(0, availablePaise) / (daysLeft - 1)) : Math.max(0, availablePaise);
+  const dailyAveragePaise = daysLeft > 0 ? Math.floor(Math.max(0, availablePaise) / daysLeft) : 0;
+
   return {
     balancePaise,
     availablePaise,
-    groceryLeftPaise,
-    billsLeftPaise,
+    protectedBillsPaise,
+    billsSpentPaise,
+    flexibleSpentPaise,
     reservePaise,
     heldPaise,
     spentPaise,
+    spentTodayFlexiblePaise,
+    dailyAllowancePaise,
+    safeTodayPaise,
+    tomorrowPacePaise,
+    dailyAveragePaise,
     daysLeft,
+    daysTotal,
+    cycleEnded,
     shortfallPaise,
     reserveShortfallPaise: Math.min(reservePaise, shortfallPaise),
-  };
-}
-
-function basketContext(state, today) {
-  return {
-    today,
-    pantry: state.pantry,
-    plan: state.plan,
-    summary: summarize(state, today),
   };
 }
 
@@ -163,40 +314,67 @@ export function viewWorkspace(state, today) {
     const { workspaceId, version } = state;
     return { workspaceId, version, today, mode: 'setup', hasPreviousData: hasPreviousData(state) };
   }
-  const context = basketContext(state, today);
-  let protein = 0;
-  let unknownPortions = 0;
-  const consumption = state.consumption ?? [];
-  for (const entry of consumption) {
-    if (entry.date !== today) continue;
-    if (entry.proteinG === null) unknownPortions++;
-    else protein += entry.proteinG;
-  }
+  normalizeLegacyWorkspace(state, today);
+  const summary = summarize(state, today);
+  const runway = buildRunway(state, summary, today, 0);
   return {
-    ...state,
-    consumption,
+    workspaceId: state.workspaceId,
+    version: state.version,
+    mode: 'personal',
     today,
-    summary: context.summary,
-    nutritionToday: { knownProteinG: Math.round(protein * 1000) / 1000, unknownPortions },
-    basket: viewBasket(state.basket, context),
+    plan: state.plan,
+    summary,
+    runway,
+    bills: state.bills,
+    decisions: state.decisions,
+    expenses: state.expenses,
+    cycles: state.cycles ?? [],
   };
 }
 
-export function previewOuting(state, input, today) {
+export function previewDecision(state, input, today) {
   requirePlan(state);
-  record(input, 'preview');
-  if (state.plan.endDate < today)
-    throw problem(409, 'Extend your spending period before previewing a new outing.');
-  const food = paise(input.foodPaise, 'food');
-  const travel = paise(input.travelPaise, 'travel');
-  const { availablePaise } = summarize(state, today);
-  const totalPaise = food + travel;
-  const remainingFlexiblePaise = availablePaise - totalPaise;
+  normalizeLegacyWorkspace(state, today);
+  record(input, 'decision preview');
+  if (state.plan.endDate < today) {
+    throw problem(409, 'Start your next payday cycle before checking a new purchase.');
+  }
+  const totalCostPaise = paise(input.totalCostPaise, 'purchase cost');
+  const splitCount = input.splitCount == null ? 1 : integer(input.splitCount, 'split count', 1, 20);
+  const extraPaise = paise(input.extraPaise ?? 0, 'extra cost');
+  const yourSharePaise = Math.ceil(totalCostPaise / splitCount);
+  const totalPaise = yourSharePaise + extraPaise;
+  const summary = summarize(state, today);
+  const remainingFlexiblePaise = summary.availablePaise - totalPaise;
+  const shortfallPaise = Math.max(0, -remainingFlexiblePaise);
+  const days = summary.daysLeft;
+  const dailyRateBeforePaise = summary.dailyAveragePaise;
+  const dailyRateAfterPaise = days > 0 ? Math.floor(Math.max(0, remainingFlexiblePaise) / days) : 0;
+  const safeTodayAfterPaise =
+    remainingFlexiblePaise < 0
+      ? Math.min(0, summary.safeTodayPaise - totalPaise)
+      : summary.safeTodayPaise - totalPaise;
+
+  let verdict = 'comfortable';
+  if (shortfallPaise > 0) verdict = 'over';
+  else if (dailyRateBeforePaise > 0 && dailyRateAfterPaise < dailyRateBeforePaise * 0.55) verdict = 'stretch';
+  else if (safeTodayAfterPaise < 0) verdict = 'tight';
+
   return {
+    totalCostPaise,
+    splitCount,
+    yourSharePaise,
+    extraPaise,
     totalPaise,
-    maxBillPaise: Math.max(0, availablePaise - travel),
+    safeTodayBeforePaise: summary.safeTodayPaise,
+    safeTodayAfterPaise,
+    dailyRateBeforePaise,
+    dailyRateAfterPaise,
     remainingFlexiblePaise,
-    shortfallPaise: Math.max(0, -remainingFlexiblePaise),
+    shortfallPaise,
+    verdict,
+    runwayBefore: buildRunway(state, summary, today, 0),
+    runwayAfter: buildRunway(state, summary, today, totalPaise),
   };
 }
 
@@ -207,7 +385,7 @@ function locate(list, id, label) {
   return item;
 }
 
-function addExpense(state, input, today, { outingId, allowZero = false } = {}) {
+function addExpense(state, input, today, { decisionId, billId, allowZero = false } = {}) {
   if (!categories.has(input.category)) throw problem(400, 'Choose a supported expense category.');
   const expense = {
     id: randomUUID(),
@@ -216,82 +394,99 @@ function addExpense(state, input, today, { outingId, allowZero = false } = {}) {
     amountPaise: paise(input.amountPaise, 'expense', { positive: !allowZero }),
     date: day(input.date, 'Expense date', { latest: today }),
   };
-  if (outingId) expense.outingId = outingId;
+  if (decisionId) expense.decisionId = decisionId;
+  if (billId) expense.billId = billId;
   state.expenses.unshift(expense);
+  return expense;
 }
 
-function editableOuting(state, id) {
-  const outing = locate(state.outings, id, 'outing');
-  if (outing.status !== 'planned') throw problem(409, 'This outing has already been settled.');
-  return outing;
-}
-
-function portion(item, quantityG, date) {
-  const proteinG =
-    item.proteinPer100G === null ? null : Math.round(quantityG * item.proteinPer100G * 10) / 1000;
-  return { id: randomUUID(), pantryItemId: item.id, name: item.name, quantityG, proteinG, date };
-}
-
-function recordShop(state, input, today) {
-  const cart = state.basket.cart;
-  if (!cart || input.storeId !== cart.storeId) throw problem(409, 'Open the cart you want to record first.');
-  if (!Array.isArray(input.received)) throw problem(400, 'Confirm which items came home.');
-  const seen = new Set();
-  for (const entry of input.received) {
-    record(entry, 'received item');
-    const line = cart.lines.find((line) => line.itemId === entry.itemId);
-    if (!line || seen.has(line.itemId) || line.unit !== 'g')
-      throw problem(400, 'Confirm each weighed purchase once.');
-    seen.add(line.itemId);
-    const quantity = grams(entry.quantityG, 'quantity received');
-    if (entry.pantryItemId) {
-      const stock = locate(state.pantry, entry.pantryItemId, 'pantry item');
-      stock.quantityG = grams(Math.round((stock.quantityG + quantity) * 1000) / 1000, 'updated stock');
-    } else {
-      state.pantry.push({
-        id: randomUUID(),
-        name: line.name,
-        quantityG: quantity,
-        servingG: Math.min(100, quantity),
-        proteinPer100G: null,
-      });
-    }
-  }
-  addExpense(
-    state,
-    { title: cart.storeName, category: 'grocery', amountPaise: input.amountPaise, date: input.date },
-    today,
-  );
-  state.basket.cart = null;
+function editableDecision(state, id) {
+  const item = locate(state.decisions, id, 'planned purchase');
+  if (item.status !== 'planned') throw problem(409, 'This item has already been settled.');
+  return item;
 }
 
 export function applyAction(state, action, input, today) {
   record(input, 'action');
-  if (action !== 'plan.start') requirePlan(state);
+  if (action !== 'plan.start') {
+    requirePlan(state);
+    normalizeLegacyWorkspace(state, today);
+  }
   switch (action) {
     case 'plan.start': {
-      if (state.mode !== 'setup' && state.mode !== 'demo')
-        throw problem(409, 'Your personal plan is already active. Use the plan settings to edit it.');
-      if (hasPreviousData(state) && input.replacePrevious !== true)
+      if (state.mode !== 'setup' && state.mode !== 'demo') {
+        throw problem(409, 'Your plan is already active. Use Plan settings to update it.');
+      }
+      if (hasPreviousData(state) && input.replacePrevious !== true) {
         throw problem(409, 'Confirm that you want to replace the previous workspace.');
+      }
       const plan = readPlan(input, today);
+      const initialBills = [];
+      if (Array.isArray(input.bills)) {
+        if (input.bills.length > maxBills) throw problem(400, `Add up to ${maxBills} recurring bills.`);
+        for (const entry of input.bills) {
+          initialBills.push({ id: randomUUID(), ...readBillInput(entry), paidExpenseId: null });
+        }
+      }
       Object.assign(state, {
         mode: 'personal',
         plan,
+        bills: initialBills,
+        decisions: [],
         expenses: [],
-        outings: [],
-        pantry: [],
-        consumption: [],
-        basket: createBasket(),
+        cycles: [],
       });
+      delete state.outings;
+      delete state.pantry;
+      delete state.consumption;
+      delete state.basket;
       return;
     }
     case 'plan.update': {
-      const plan = readPlan(input, today);
-      if (state.outings.some((outing) => outing.status === 'planned' && outing.date > plan.endDate)) {
-        throw problem(409, 'A planned outing falls after that date. Settle it or choose a later plan end.');
+      const plan = readPlan(input, today, state.plan.cycleStart);
+      if (state.decisions.some((d) => d.status === 'planned' && d.date > plan.endDate)) {
+        throw problem(409, 'A held purchase falls after that date. Settle it or choose a later cycle end.');
       }
       state.plan = plan;
+      return;
+    }
+    case 'plan.rollover': {
+      const summary = summarize(state, today);
+      const payday = input.payday == null ? state.plan.payday : integer(input.payday, 'payday', 1, 28);
+      const endDate = input.endDate
+        ? day(input.endDate, 'Next cycle end date', { earliest: today })
+        : nextCycleEndDate(today, payday);
+      const openingPaise = paise(input.openingPaise, 'new opening balance');
+      const reservePaise =
+        input.reservePaise == null ? state.plan.reservePaise : paise(input.reservePaise, 'savings reserve');
+      const archive = {
+        id: randomUUID(),
+        name: state.plan.name,
+        cycleStart: state.plan.cycleStart,
+        endDate: state.plan.endDate,
+        openingPaise: state.plan.openingPaise,
+        spentPaise: summary.spentPaise,
+        billsSpentPaise: summary.billsSpentPaise,
+        flexibleLeftPaise: summary.availablePaise,
+        reservePaise: state.plan.reservePaise,
+        expenseCount: state.expenses.length,
+        closedOn: today,
+      };
+      state.cycles = [archive, ...(state.cycles ?? [])].slice(0, maxCycles);
+      state.plan = {
+        name: text(input.name ?? state.plan.name, 'plan name', { max: 80 }),
+        payday,
+        cycleStart: today,
+        endDate,
+        openingPaise,
+        reservePaise,
+      };
+      // Reset recurring bills to upcoming for the fresh month and carry over valid future holds.
+      state.bills = state.bills.map((bill) => ({ ...bill, paidExpenseId: null }));
+      state.decisions = state.decisions.filter(
+        (d) => d.status === 'planned' && d.date >= today && d.date <= endDate,
+      );
+      state.expenses = [];
       return;
     }
     case 'expense.add':
@@ -299,105 +494,115 @@ export function applyAction(state, action, input, today) {
       return;
     case 'expense.correct': {
       const expense = locate(state.expenses, input.id, 'recorded expense');
-      const outing = expense.outingId ? locate(state.outings, expense.outingId, 'outing') : null;
-      const category = outing ? 'outing' : input.category;
+      const linkedDecision = expense.decisionId ? locate(state.decisions, expense.decisionId, 'decision') : null;
+      const linkedBill = expense.billId ? state.bills.find((b) => b.id === expense.billId) : null;
+      const category = linkedBill ? 'bills' : input.category;
       if (!categories.has(category)) throw problem(400, 'Choose a supported expense category.');
       const title = text(input.title, 'expense title');
-      const amountPaise = paise(input.amountPaise, 'expense', { positive: !outing });
+      const amountPaise = paise(input.amountPaise, 'expense', { positive: !linkedDecision });
       const date = day(input.date, 'Expense date', { latest: today });
       Object.assign(expense, { title, amountPaise, category, date });
-      if (outing) Object.assign(outing, { title, actualPaise: amountPaise });
+      if (linkedDecision) Object.assign(linkedDecision, { title, actualPaise: amountPaise, category });
       return;
     }
     case 'expense.remove': {
       const expense = locate(state.expenses, input.id, 'recorded expense');
-      if (expense.outingId) {
-        const outing = locate(state.outings, expense.outingId, 'outing');
-        if (outing.date > state.plan.endDate)
-          throw problem(409, 'Extend your plan through the original outing date before reopening it.');
-        outing.status = 'planned';
-        delete outing.actualPaise;
+      if (expense.decisionId) {
+        const linked = locate(state.decisions, expense.decisionId, 'planned purchase');
+        if (linked.date > state.plan.endDate) {
+          throw problem(409, 'Extend your cycle through the original purchase date before reopening it.');
+        }
+        linked.status = 'planned';
+        delete linked.actualPaise;
+      }
+      if (expense.billId) {
+        const bill = state.bills.find((b) => b.id === expense.billId);
+        if (bill && bill.paidExpenseId === expense.id) bill.paidExpenseId = null;
       }
       state.expenses.splice(state.expenses.indexOf(expense), 1);
       return;
     }
-    case 'basket.purchase':
-      recordShop(state, input, today);
+    case 'bill.save': {
+      const parsed = readBillInput(input);
+      if (input.id !== undefined) {
+        const existing = locate(state.bills, input.id, 'recurring bill');
+        Object.assign(existing, parsed);
+      } else {
+        if (state.bills.length >= maxBills) throw problem(400, `You can track up to ${maxBills} recurring bills.`);
+        state.bills.push({ id: randomUUID(), ...parsed, paidExpenseId: null });
+      }
+      state.bills.sort((a, b) => a.dueDay - b.dueDay || a.title.localeCompare(b.title));
       return;
-    case 'outing.save':
-      state.outings.push({
+    }
+    case 'bill.pay': {
+      const bill = locate(state.bills, input.id, 'recurring bill');
+      if (bill.paidExpenseId !== null) throw problem(409, 'This bill is already marked paid in this cycle.');
+      const paidPaise = input.amountPaise == null ? bill.amountPaise : paise(input.amountPaise, 'paid bill', { positive: true });
+      const date = day(input.date ?? today, 'Payment date', { latest: today });
+      const expense = addExpense(
+        state,
+        { title: bill.title, category: 'bills', amountPaise: paidPaise, date },
+        today,
+        { billId: bill.id },
+      );
+      bill.paidExpenseId = expense.id;
+      return;
+    }
+    case 'bill.unpay': {
+      const bill = locate(state.bills, input.id, 'recurring bill');
+      if (bill.paidExpenseId === null) return;
+      const idx = state.expenses.findIndex((e) => e.id === bill.paidExpenseId);
+      if (idx >= 0) state.expenses.splice(idx, 1);
+      bill.paidExpenseId = null;
+      return;
+    }
+    case 'bill.remove': {
+      const bill = locate(state.bills, input.id, 'recurring bill');
+      state.bills.splice(state.bills.indexOf(bill), 1);
+      return;
+    }
+    case 'decision.save': {
+      if (state.plan.endDate < today) {
+        throw problem(409, 'Start your next payday cycle before holding a new purchase.');
+      }
+      const category = input.category ?? 'shopping';
+      if (!categories.has(category) || category === 'bills') {
+        throw problem(400, 'Choose a valid category for this purchase.');
+      }
+      const totalCostPaise = paise(input.totalCostPaise, 'purchase cost', { positive: true });
+      const splitCount = input.splitCount == null ? 1 : integer(input.splitCount, 'split count', 1, 20);
+      const extraPaise = paise(input.extraPaise ?? 0, 'extra cost');
+      const yourSharePaise = Math.ceil(totalCostPaise / splitCount);
+      state.decisions.push({
         id: randomUUID(),
-        title: text(input.title, 'outing title'),
-        venue: text(input.venue, 'venue', { optional: true }),
-        foodPaise: paise(input.foodPaise, 'food'),
-        travelPaise: paise(input.travelPaise, 'travel'),
-        date: day(input.date, 'Outing date', { earliest: today, latest: state.plan.endDate }),
+        title: text(input.title, 'purchase name', { max: 120 }),
+        category,
+        totalCostPaise,
+        splitCount,
+        yourSharePaise,
+        extraPaise,
+        date: day(input.date ?? today, 'Planned date', { earliest: today, latest: state.plan.endDate }),
         status: 'planned',
       });
       return;
-    case 'outing.record': {
-      const outing = editableOuting(state, input.id);
+    }
+    case 'decision.settle': {
+      const item = editableDecision(state, input.id);
+      const actualPaise = paise(input.actualPaise, 'actual amount paid');
       addExpense(
         state,
-        { title: outing.title, amountPaise: input.actualPaise, category: 'outing', date: input.date },
+        { title: item.title, amountPaise: actualPaise, category: item.category, date: input.date ?? today },
         today,
-        { outingId: outing.id, allowZero: true },
+        { decisionId: item.id, allowZero: true },
       );
-      Object.assign(outing, { status: 'recorded', actualPaise: input.actualPaise });
+      Object.assign(item, { status: 'recorded', actualPaise });
       return;
     }
-    case 'outing.cancel':
-      editableOuting(state, input.id).status = 'cancelled';
-      return;
-    case 'pantry.upsert':
-    case 'pantry.swap': {
-      const item = pantryItem(input);
-      if (input.id !== undefined) {
-        const prior = locate(state.pantry, input.id, 'pantry item');
-        if (prior.name !== item.name || action === 'pantry.swap') {
-          for (const target of state.basket.items)
-            if (target.pantryItemId === prior.id) target.pantryItemId = null;
-        }
-        Object.assign(prior, item);
-      } else state.pantry.push({ id: randomUUID(), ...item });
-      if (action === 'pantry.swap' && input.purchase != null) {
-        const purchase = record(input.purchase, 'confirmed grocery expense');
-        addExpense(
-          state,
-          {
-            title: purchase.title ?? item.name,
-            amountPaise: purchase.amountPaise,
-            category: 'grocery',
-            date: purchase.date,
-          },
-          today,
-        );
-      }
-      return;
-    }
-    case 'pantry.consume': {
-      const item = locate(state.pantry, input.id, 'pantry item');
-      const consumed = grams(input.quantityG, 'quantity used');
-      const date = day(input.date ?? today, 'Portion date', { latest: today });
-      if (consumed > item.quantityG)
-        throw problem(409, 'The portion exceeds the amount currently in your pantry.');
-      state.consumption ??= [];
-      state.consumption.unshift(portion(item, consumed, date));
-      item.quantityG = Math.round((item.quantityG - consumed) * 1000) / 1000;
-      return;
-    }
-    case 'pantry.delete': {
-      const item = locate(state.pantry, input.id, 'pantry item');
-      for (const target of state.basket.items)
-        if (target.pantryItemId === item.id) target.pantryItemId = null;
-      state.pantry.splice(state.pantry.indexOf(item), 1);
+    case 'decision.cancel': {
+      editableDecision(state, input.id).status = 'cancelled';
       return;
     }
     default:
-      if (action.startsWith('basket.')) {
-        applyBasketAction(state.basket, action, input, basketContext(state, today));
-        return;
-      }
       throw problem(404, 'Unknown planning action.');
   }
 }

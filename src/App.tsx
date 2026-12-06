@@ -1,41 +1,46 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, MapPin, Settings2, X } from 'lucide-react';
+import { ArrowUpRight, Check, Settings2, X } from 'lucide-react';
 import DaybookCover, { Brand, isCoverSection } from './components/DaybookCover';
+import { MusicButton } from './components/Music';
 import type { View } from './types';
 import { useWorkspace } from './workspace';
+import { ordinalDay } from './utils';
 import Today from './Today';
 import Activity from './Activity';
 import ExpenseDialog from './components/ExpenseDialog';
 import PlanDialog from './components/PlanDialog';
-const Outings = lazy(() => import('./features/Outings'));
-const Pantry = lazy(() => import('./features/Pantry'));
-const Basket = lazy(() => import('./basket/Basket'));
+
+const Decide = lazy(() => import('./features/Decide'));
+const Bills = lazy(() => import('./features/Bills'));
 
 const nav = [
   { id: 'today', text: 'Daybook' },
-  { id: 'outings', text: 'Outings' },
-  { id: 'pantry', text: 'Pantry' },
-  { id: 'basket', text: 'Basket' },
+  { id: 'decide', text: 'Decide' },
+  { id: 'bills', text: 'Bills' },
   { id: 'activity', text: 'Activity' },
 ] as const;
+
 function route() {
   const raw = window.location.hash.slice(1).replace(/^\//, '');
   const [page, query = ''] = raw.split('?');
   return {
     view: (!page || page === 'about' ? 'about' : nav.some((n) => n.id === page) ? page : 'today') as
-      View | 'about',
+      | View
+      | 'about',
     query,
   };
 }
+
 export default function App() {
   const { state } = useWorkspace();
   const [location, setLocation] = useState(route);
-  const [dialog, setDialog] = useState<'expense' | 'plan' | null>(() =>
+  const [dialog, setDialog] = useState<'expense' | 'scan' | 'plan' | null>(() =>
     route().query === 'settings=1' ? 'plan' : null,
   );
   const [notice, setNotice] = useState('');
   const content = useRef<HTMLElement>(null);
   const { view, query } = location;
+
   useEffect(() => {
     const update = () => {
       const next = route();
@@ -45,12 +50,12 @@ export default function App() {
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
+
   useEffect(() => {
     if (view === 'about') {
-      document.title = 'About Rema';
+      document.title = 'Rema — Safe-to-spend daily cashflow';
       return;
     }
-    // Back can revisit setup fragments after the plan has replaced the cover.
     const fromSetup = isCoverSection(window.location.hash);
     if (fromSetup) history.replaceState(null, '', '#/today');
     document.title = nav.find((n) => n.id === view)!.text + ' · Rema';
@@ -58,17 +63,39 @@ export default function App() {
     window.scrollTo(0, 0);
     content.current?.focus({ preventScroll: true });
     if (fromSetup) {
-      // A history traversal can restore the old section's scroll after hashchange.
       const frame = requestAnimationFrame(() => window.scrollTo(0, 0));
       return () => cancelAnimationFrame(frame);
     }
   }, [location]);
+
   useEffect(() => {
     if (notice) {
-      const id = setTimeout(() => setNotice(''), 6500);
+      const id = setTimeout(() => setNotice(''), 6000);
       return () => clearTimeout(id);
     }
   }, [notice]);
+
+  // Quick keyboard shortcuts inside the daybook: N to log an expense, S to scan UPI/SMS.
+  useEffect(() => {
+    if (view === 'about') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
+      const target = e.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (target?.isContentEditable) return;
+      const key = e.key.toLowerCase();
+      if (key === 'n') {
+        e.preventDefault();
+        setDialog('expense');
+      } else if (key === 's') {
+        e.preventDefault();
+        setDialog('scan');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [view]);
+
   const close = useCallback(() => {
     setDialog(null);
     if (route().query === 'settings=1') {
@@ -76,8 +103,11 @@ export default function App() {
       setLocation(route());
     }
   }, []);
+
   if (view === 'about') return <DaybookCover />;
+
   const openPlan = () => setDialog('plan');
+
   return (
     <>
       <a
@@ -103,34 +133,38 @@ export default function App() {
                 className={view === id ? 'active' : ''}
                 aria-current={view === id ? 'page' : undefined}
               >
-                <span>{text}</span>
+                {text}
               </a>
             ))}
           </nav>
           <div className="account-nav">
             <span className="personal-tag">{state.plan.name}</span>
             <button className="settings-button" onClick={openPlan} aria-label="Workspace settings">
-              <Settings2 size={17} />
+              <Settings2 size={16} aria-hidden="true" />
             </button>
+            <MusicButton />
           </div>
         </div>
       </header>
       <main id="main-content" ref={content} className="main-wrap" tabIndex={-1}>
         <Suspense
           fallback={
-            <p role="status" className="route-loading">
-              Opening {view}…
-            </p>
+            <div role="status" className="route-loading">
+              <p>Loading {view}…</p>
+            </div>
           }
         >
           {view === 'today' ? (
-            <Today onPlan={openPlan} onExpense={() => setDialog('expense')} />
-          ) : view === 'outings' ? (
-            <Outings key={query} />
-          ) : view === 'pantry' ? (
-            <Pantry key={query} />
-          ) : view === 'basket' ? (
-            <Basket key={query} />
+            <Today
+              onPlan={openPlan}
+              onExpense={() => setDialog('expense')}
+              onScan={() => setDialog('scan')}
+              notify={setNotice}
+            />
+          ) : view === 'decide' ? (
+            <Decide key={query} />
+          ) : view === 'bills' ? (
+            <Bills key={query} />
           ) : (
             <Activity onExpense={() => setDialog('expense')} />
           )}
@@ -141,27 +175,23 @@ export default function App() {
           <Brand />
         </a>
         <span>
-          {state.plan.locality && (
-            <>
-              <MapPin size={13} aria-hidden="true" />
-              {state.plan.locality} <b>·</b>
-            </>
-          )}
-          INR
+          Payday {ordinalDay(state.plan.payday)} · INR
         </span>
         <button onClick={() => setDialog('plan')}>
-          Workspace settings <ArrowUpRight size={13} />
+          Workspace settings <ArrowUpRight size={13} aria-hidden="true" />
         </button>
       </footer>
       {dialog === 'plan' && <PlanDialog onClose={close} notify={setNotice} />}
-      {dialog === 'expense' && <ExpenseDialog onClose={close} notify={setNotice} />}
+      {(dialog === 'expense' || dialog === 'scan') && (
+        <ExpenseDialog onClose={close} notify={setNotice} initialScan={dialog === 'scan'} />
+      )}
       <div className="toast-region" aria-live="polite">
         {notice && (
           <div className="toast">
-            <Check size={16} />
-            {notice}
+            <Check size={15} aria-hidden="true" />
+            <span>{notice}</span>
             <button onClick={() => setNotice('')} aria-label="Dismiss message">
-              <X size={14} />
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
         )}

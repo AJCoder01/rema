@@ -1,0 +1,221 @@
+.decide-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(24px, 4.5vw, 64px);
+  align-items: start;
+  margin-bottom: 38px;
+}
+.decide-form h2 {
+  font-size: 20px;
+}
+.split-picker {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.split-picker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.split-picker-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 560;
+}
+.split-picker-head strong {
+  font-variant-numeric: tabular-nums;
+}
+.split-chips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.split-chips button {
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s,
+    color 0.16s;
+}
+.split-chips button:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.split-chips button.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+.decide-submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.decide-submit-row .primary {
+  flex: 1;
+}
+.decide-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.decide-verdict {
+  padding: clamp(24px, 2.8vw, 34px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 16px;
+}
+.verdict-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.verdict-top .kicker {
+  margin: 0;
+}
+.verdict-amount {
+  font: 600 clamp(36px, 3.8vw, 50px)/1.06 var(--body);
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.verdict-amount span {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+.verdict-body {
+  display: grid;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.verdict-body h3 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.verdict-empty {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.choice-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.choice-pair > div {
+  display: grid;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.choice-pair > div:first-child {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+.choice-pair strong {
+  font-size: 13px;
+}
+.choice-pair b {
+  font: 600 26px/1.15 var(--body);
+  letter-spacing: -0.04em;
+}
+.choice-pair b.mint {
+  color: var(--mint);
+}
+.choice-pair b.deficit {
+  color: var(--danger);
+}
+.choice-pair span,
+.choice-pair small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.choice-pair small {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+  margin-top: 4px;
+}
+
+.decide-list {
+  margin-top: 30px;
+}
+.decide-list .section-heading span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.decide-list > .decide-hint {
+  margin-top: 16px;
+}
+.decide-row {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.selected-row {
+  padding-inline: 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+.decide-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .decide-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+}
+@media (max-width: 750px) {
+  .split-chips button {
+    min-height: 44px;
+  }
+  .decide-row {
+    flex-wrap: wrap;
+  }
+  .decide-actions {
+    width: 100%;
+    padding-left: 55px;
+  }
+}
+@media (max-width: 480px) {
+  .choice-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
