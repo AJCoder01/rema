@@ -4,11 +4,11 @@ Can you go out for dinner and still cover groceries and bills until payday?
 
 Rema is a personal spending and grocery planner built with React, TypeScript, Node.js and SQLite. Start with a balance and an end date. Rema shows how much you can spend each day, revises that amount when the bill arrives and helps you choose grocery packs using what’s already in your pantry.
 
-[Watch the one-minute walkthrough](docs/product/walkthrough.mp4) · [See the first screen](docs/product/setup.webp) · [Read the engineering decisions](docs/architecture/decisions/0001-daybook.md)
+[Watch the one-minute walkthrough](docs/product/walkthrough.mp4) · [See a filled daybook](docs/product/daybook.webp) · [Read the engineering decisions](docs/architecture/decisions/0001-daybook.md)
 
-![The daybook after recording dinner, logging a portion of oats and saving a shopping cart](docs/product/daybook.webp)
+![Rema’s dark cover with a magnifying lens over a dotted rendering of David](docs/product/setup.webp)
 
-Every new daybook starts empty. The walkthrough shows how the entries above were added.
+Every new daybook starts empty. The walkthrough follows one plan from the first balance to a grocery cart. All entries in the recording were made in a separate, temporary workspace.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Open [Rema on port 4173](http://127.0.0.1:4173). Enter the money you have and the last day it needs to cover. Groceries, bills, a reserve, a plan name, a shopping locality and a protein goal are optional. Review the figures and select **Start my plan**.
+Open [Rema on port 4173](http://127.0.0.1:4173) and select **Get started**. Enter the money you have and the last day it needs to cover. Groceries, bills, a reserve, a plan name, a shopping locality and a protein goal are optional. Review the figures and select **Start my plan**. The home page always opens the cover. With a saved plan, choose **Open daybook** or bookmark [Today](http://127.0.0.1:4173/#/today) to go straight to your balance.
 
 For the production build, run `npm run build` and then `npm start`. Both servers default to the same port. Stop one before starting the other or set `PORT`.
 
@@ -32,6 +32,12 @@ For the production build, run `npm run build` and then `npm start`. Both servers
 | Record the bill | The ₹845 actual cost replaces the estimate. The flexible balance becomes ₹4,155. You can correct the bill in Activity. |
 | Log breakfast | A 40 g portion of oats with 12.5 g protein per 100 g adds 5 g to the day’s total. Stock falls from 400 g to 360 g. |
 | Choose packs | Linking that stock to a 1,100 g shopping target leaves 740 g to buy. A 500 g pack and a 250 g pack cost ₹148 including the fee. Saving the cart leaves spending unchanged until you record the purchase. |
+
+## Interface
+
+The cover recreates the layout, typography and moving lens from [Askane Agency on Awwwards](https://www.awwwards.com/sites/askane-agency-1). Rema renders a museum scan of David with Three.js and animates it with GSAP. Move the pointer over the sculpture or tap it on a phone. A still frame keeps the same composition when motion is reduced or WebGL is unavailable.
+
+The [design notes](docs/product/design.md) explain the rendering, the source of the model and how to test the fallback. Inside the daybook the balance, daily allowance and next outing take priority.
 
 ## Engineering highlights
 
@@ -51,9 +57,9 @@ REMA_BROWSER=firefox npm run test:browser
 REMA_BROWSER=webkit npm run test:browser
 ```
 
-`npm run check` runs the Node tests, strict TypeScript checks, the Vite build and the default browser suite. On macOS the suite prefers installed Chrome. Elsewhere it uses Playwright Chromium. The two additional commands reuse the build. Run `npm test` for domain, storage and HTTP tests alone.
+`npm run check` runs the Node tests, strict TypeScript checks, the Vite build and the default browser suite. On macOS the suite prefers installed Chrome. Elsewhere it uses Playwright Chromium. The two additional commands reuse the build. Run `npm test` for domain, storage and HTTP tests alone. Set `REMA_REQUIRE_WEBGL=1` to make a missing WebGL 2 context fail the WebGL tests. Otherwise those tests are skipped on machines without WebGL 2.
 
-The [browser journeys](test/browser/journey.test.mjs) use a temporary database and isolated browser profiles. They cover setup, failed requests, competing edits, label recognition, cart downloads, export, erasure and layouts from 320 to 1440 pixels. The [GitHub Actions workflow](.github/workflows/checks.yml) is configured for pull requests and pushes to main using the [Playwright CI setup](https://playwright.dev/docs/ci).
+The [browser journeys](test/browser/journey.test.mjs) use a temporary database and isolated browser profiles. They cover keyboard setup, bookmarks, lens movement, reduced motion, video seeking, long balances, failed requests, competing edits, label recognition, cart downloads, export, erasure and layouts from 320 to 1440 pixels. The [GitHub Actions workflow](.github/workflows/checks.yml) is configured for pull requests and pushes to main using the [Playwright CI setup](https://playwright.dev/docs/ci).
 
 ## Data and limits
 
