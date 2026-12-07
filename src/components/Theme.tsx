@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 
 export type Theme = 'light' | 'dark';
@@ -21,13 +31,32 @@ export function applyThemeDom(theme: Theme) {
   if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f1720' : '#ebf4f0');
 }
 
-const ThemeContext = createContext<{ theme: Theme; toggle: () => void }>({
+interface ToggleOrigin {
+  x: number;
+  y: number;
+}
+
+const ThemeContext = createContext<{ theme: Theme; toggle: (origin?: ToggleOrigin) => void }>({
   theme: 'light',
   toggle: () => {},
 });
 
+function spawnFallbackRipple(x: number, y: number, nextTheme: Theme) {
+  const ripple = document.createElement('span');
+  ripple.className = 'theme-ripple-wash ' + (nextTheme === 'dark' ? 'to-dark' : 'to-light');
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  ripple.style.left = `${x}px`;
+  ripple.style.top = `${y}px`;
+  ripple.style.width = `${radius * 2}px`;
+  ripple.style.height = `${radius * 2}px`;
+  document.body.appendChild(ripple);
+  window.setTimeout(() => ripple.remove(), 560);
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(readInitialTheme);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   useEffect(() => {
     applyThemeDom(theme);
@@ -38,8 +67,70 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [theme]);
 
-  const toggle = useCallback(() => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  const toggle = useCallback((origin?: ToggleOrigin) => {
+    const next: Theme = themeRef.current === 'light' ? 'dark' : 'light';
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reduced) {
+      applyThemeDom(next);
+      setTheme(next);
+      return;
+    }
+
+    const x = origin?.x ?? window.innerWidth - 64;
+    const y = origin?.y ?? 36;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => {
+        ready: Promise<void>;
+        finished: Promise<void>;
+      };
+    };
+
+    if (typeof doc.startViewTransition === 'function') {
+      document.documentElement.classList.add('is-theme-switching');
+      try {
+        const transition = doc.startViewTransition(() => {
+          applyThemeDom(next);
+          flushSync(() => setTheme(next));
+        });
+        void transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`],
+              },
+              {
+                duration: 540,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              },
+            );
+          })
+          .catch(() => undefined);
+        void transition.finished
+          .finally(() => {
+            document.documentElement.classList.remove('is-theme-switching');
+          })
+          .catch(() => undefined);
+        return;
+      } catch {
+        document.documentElement.classList.remove('is-theme-switching');
+      }
+    }
+
+    // Smooth fallback for browsers without View Transitions API
+    document.documentElement.classList.add('theme-fade-fallback');
+    spawnFallbackRipple(x, y, next);
+    applyThemeDom(next);
+    setTheme(next);
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('theme-fade-fallback');
+    }, 420);
   }, []);
 
   return <ThemeContext.Provider value={{ theme, toggle }}>{children}</ThemeContext.Provider>;
@@ -52,16 +143,28 @@ export function useTheme() {
 export function ThemeButton() {
   const { theme, toggle } = useTheme();
   const isDark = theme === 'dark';
+
+  function handleClick(event: MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    toggle({
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    });
+  }
+
   return (
     <button
       type="button"
-      className="theme-button"
-      onClick={toggle}
+      className={'theme-button' + (isDark ? ' is-dark' : '')}
+      onClick={handleClick}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       aria-pressed={isDark}
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
     >
-      {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+      <span className="theme-icon-stack" aria-hidden="true">
+        <Sun className="theme-icon-sun" size={16} />
+        <Moon className="theme-icon-moon" size={16} />
+      </span>
     </button>
   );
 }

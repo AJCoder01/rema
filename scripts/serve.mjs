@@ -10,23 +10,30 @@ const dist = join(root, 'dist');
 const dev = process.argv.includes('--dev');
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
+const trustProxy = process.env.REMA_TRUST_PROXY === '1';
+const publicOrigin = process.env.REMA_PUBLIC_ORIGIN || undefined;
 const databasePath = process.env.REMA_DB_PATH || join(root, '.rema', 'daybook.sqlite');
+
 if (databasePath !== ':memory:')
   await mkdir(dirname(resolve(databasePath)), { recursive: true, mode: 0o700 });
 if (!dev)
   await access(join(dist, 'index.html')).catch(() => {
     throw new Error('Run npm run build before npm start.');
   });
+
 const api = createApi({
   databasePath,
-  publicOrigin: process.env.REMA_PUBLIC_ORIGIN,
-  trustProxy: process.env.REMA_TRUST_PROXY === '1',
+  publicOrigin,
+  trustProxy,
 });
+
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
@@ -36,10 +43,15 @@ const mime = {
   '.wasm': 'application/wasm',
   '.gz': 'application/octet-stream',
 };
+
+const baseCsp =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; media-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
 function fail(res, status, message) {
   res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(message);
 }
+
 async function sendFile(req, res, file, cache) {
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return fail(res, 404, 'File not found');
@@ -53,7 +65,7 @@ async function sendFile(req, res, file, cache) {
     if (req.method === 'GET' && match && (match[1] || match[2])) {
       const start = match[1] ? Number(match[1]) : Math.max(0, info.size - Number(match[2]));
       const end = match[1] && match[2] ? Math.min(Number(match[2]), info.size - 1) : info.size - 1;
-      if (start > end) {
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || end >= info.size) {
         res.writeHead(416, { 'Content-Range': 'bytes */' + info.size });
         return res.end();
       }
@@ -69,6 +81,7 @@ async function sendFile(req, res, file, cache) {
   res.on('close', () => stream.destroy());
   stream.pipe(res);
 }
+
 function ocrFile(path) {
   const modules = join(root, 'node_modules');
   if (path === '/ocr/worker.min.js') return join(modules, 'tesseract.js/dist/worker.min.js');
@@ -78,32 +91,61 @@ function ocrFile(path) {
     return join(modules, 'tesseract.js-core', path.slice(5));
   return null;
 }
+
 let vite;
 const server = createServer(async (req, res) => {
   try {
+    const rawUrl = req.url || '/';
+    if (rawUrl.length > 2048) return fail(res, 414, 'URI too long');
+
+    const forwardedProto = trustProxy
+      ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase()
+      : '';
+    const isHttps =
+      forwardedProto === 'https' ||
+      Boolean(req.socket?.encrypted) ||
+      Boolean(publicOrigin?.startsWith('https:'));
+
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
-    if (!dev)
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader(
+      'Permissions-Policy',
+      'accelerometer=(), autoplay=(self), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+    );
+    if (isHttps) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    if (!dev) {
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        isHttps ? baseCsp + '; upgrade-insecure-requests' : baseCsp,
       );
-    if (req.url === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+    }
+
+    if (rawUrl === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(req.method === 'HEAD' ? undefined : '{"ok":true}');
     }
     if (await api.handle(req, res)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'Method not allowed');
+
     let path;
     try {
-      path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      path = decodeURIComponent(new URL(rawUrl, 'http://localhost').pathname);
     } catch {
       return fail(res, 400, 'Invalid path');
     }
-    if (path.includes('\0') || path.includes('\\') || path.split('/').includes('..'))
-      return fail(res, 400, 'Invalid path');
+    if (path.includes('\0') || path.includes('\\')) return fail(res, 400, 'Invalid path');
+    const segments = path.split('/').filter(Boolean);
+    if (segments.some((seg) => seg === '..' || seg.startsWith('.'))) {
+      return fail(res, 404, 'File not found');
+    }
+
     if (path.startsWith('/ocr/')) {
       const file = ocrFile(path);
       return file
@@ -125,8 +167,14 @@ const server = createServer(async (req, res) => {
     console.error('Request failed', error?.name || 'Error');
   }
 });
+
 server.requestTimeout = 20_000;
 server.headersTimeout = 15_000;
+server.keepAliveTimeout = 10_000;
+server.maxHeadersCount = 64;
+server.maxRequestsPerSocket = 200;
+server.maxConnections = 256;
+
 if (dev) {
   const { createServer: createVite } = await import('vite');
   vite = await createVite({
@@ -149,7 +197,9 @@ if (dev) {
     },
   });
 }
+
 server.listen(port, host, () => console.log('Rema is ready at http://' + host + ':' + server.address().port));
+
 let closing = false;
 async function close() {
   if (closing) return;

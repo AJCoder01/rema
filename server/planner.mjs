@@ -5,6 +5,9 @@ const dayMs = 86_400_000;
 const moneyLimit = 1_000_000_000_000;
 const maxBills = 40;
 const maxCycles = 24;
+const maxExpenses = 2000;
+const maxDecisions = 200;
+const unsafeChars = /[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
 
 const indianDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata',
@@ -62,10 +65,14 @@ function record(value, label) {
 
 function text(value, label, { optional = false, max = 120 } = {}) {
   if (optional && (value === undefined || value === null)) return '';
-  if (typeof value !== 'string' || value.trim().length > max || (!optional && !value.trim())) {
+  if (typeof value !== 'string') {
     throw problem(400, `Enter a valid ${label} (up to ${max} characters).`);
   }
-  return value.trim();
+  const clean = value.replace(unsafeChars, '').trim();
+  if (clean.length > max || (!optional && !clean)) {
+    throw problem(400, `Enter a valid ${label} (up to ${max} characters).`);
+  }
+  return clean;
 }
 
 function paise(value, label, { positive = false } = {}) {
@@ -119,63 +126,8 @@ function readBillInput(input) {
   };
 }
 
-function normalizeLegacyWorkspace(state, today) {
-  if (state.mode !== 'personal' || Array.isArray(state.bills)) return state;
-  const legacyPlan = state.plan ?? {};
-  const mapCategory = (cat) => {
-    if (cat === 'grocery' || cat === 'outing') return 'food';
-    if (cat === 'bills') return 'bills';
-    return 'other';
-  };
-  const bills = [];
-  if (Number.isSafeInteger(legacyPlan.billsPaise) && legacyPlan.billsPaise > 0) {
-    bills.push({ id: randomUUID(), title: 'Fixed bills', amountPaise: legacyPlan.billsPaise, dueDay: 1, paidExpenseId: null });
-  }
-  const decisions = (state.outings ?? []).map((o) => ({
-    id: o.id,
-    title: o.title,
-    category: 'shopping',
-    totalCostPaise: o.foodPaise,
-    splitCount: 1,
-    yourSharePaise: o.foodPaise,
-    extraPaise: o.travelPaise,
-    date: o.date,
-    status: o.status,
-    ...(o.actualPaise !== undefined ? { actualPaise: o.actualPaise } : {}),
-  }));
-  const expenses = (state.expenses ?? []).map((e) => ({
-    id: e.id,
-    title: e.title,
-    category: mapCategory(e.category),
-    amountPaise: e.amountPaise,
-    date: e.date,
-    ...(e.outingId ? { decisionId: e.outingId } : {}),
-  }));
-  state.plan = {
-    name: legacyPlan.name || 'Personal',
-    payday: 1,
-    cycleStart: today,
-    endDate: legacyPlan.endDate || nextCycleEndDate(today, 1),
-    openingPaise: legacyPlan.openingPaise ?? 0,
-    reservePaise: legacyPlan.reservePaise ?? 0,
-  };
-  state.bills = bills;
-  state.decisions = decisions;
-  state.expenses = expenses;
-  state.cycles = [];
-  delete state.outings;
-  delete state.pantry;
-  delete state.consumption;
-  delete state.basket;
-  return state;
-}
-
 export function createWorkspace() {
   return { workspaceId: randomUUID(), version: 1, mode: 'setup' };
-}
-
-export function hasPreviousData(state) {
-  return state.mode === 'demo' && state.version > 1;
 }
 
 function requirePlan(state) {
@@ -242,7 +194,6 @@ function buildRunway(state, summary, today, extraDeductionPaise = 0) {
 
 export function summarize(state, today) {
   requirePlan(state);
-  normalizeLegacyWorkspace(state, today);
   let spentPaise = 0;
   let billsSpentPaise = 0;
   let flexibleSpentPaise = 0;
@@ -312,9 +263,8 @@ export function summarize(state, today) {
 export function viewWorkspace(state, today) {
   if (state.mode !== 'personal') {
     const { workspaceId, version } = state;
-    return { workspaceId, version, today, mode: 'setup', hasPreviousData: hasPreviousData(state) };
+    return { workspaceId, version, today, mode: 'setup' };
   }
-  normalizeLegacyWorkspace(state, today);
   const summary = summarize(state, today);
   const runway = buildRunway(state, summary, today, 0);
   return {
@@ -334,7 +284,6 @@ export function viewWorkspace(state, today) {
 
 export function previewDecision(state, input, today) {
   requirePlan(state);
-  normalizeLegacyWorkspace(state, today);
   record(input, 'decision preview');
   if (state.plan.endDate < today) {
     throw problem(409, 'Start your next payday cycle before checking a new purchase.');
@@ -386,6 +335,9 @@ function locate(list, id, label) {
 }
 
 function addExpense(state, input, today, { decisionId, billId, allowZero = false } = {}) {
+  if (state.expenses.length >= maxExpenses) {
+    throw problem(400, `You can record up to ${maxExpenses} expenses per cycle. Start a new payday cycle to continue.`);
+  }
   if (!categories.has(input.category)) throw problem(400, 'Choose a supported expense category.');
   const expense = {
     id: randomUUID(),
@@ -410,15 +362,11 @@ export function applyAction(state, action, input, today) {
   record(input, 'action');
   if (action !== 'plan.start') {
     requirePlan(state);
-    normalizeLegacyWorkspace(state, today);
   }
   switch (action) {
     case 'plan.start': {
-      if (state.mode !== 'setup' && state.mode !== 'demo') {
+      if (state.mode !== 'setup') {
         throw problem(409, 'Your plan is already active. Use Plan settings to update it.');
-      }
-      if (hasPreviousData(state) && input.replacePrevious !== true) {
-        throw problem(409, 'Confirm that you want to replace the previous workspace.');
       }
       const plan = readPlan(input, today);
       const initialBills = [];
@@ -436,10 +384,6 @@ export function applyAction(state, action, input, today) {
         expenses: [],
         cycles: [],
       });
-      delete state.outings;
-      delete state.pantry;
-      delete state.consumption;
-      delete state.basket;
       return;
     }
     case 'plan.update': {
@@ -564,6 +508,9 @@ export function applyAction(state, action, input, today) {
     case 'decision.save': {
       if (state.plan.endDate < today) {
         throw problem(409, 'Start your next payday cycle before holding a new purchase.');
+      }
+      if (state.decisions.length >= maxDecisions) {
+        throw problem(400, `You can track up to ${maxDecisions} purchase decisions per cycle.`);
       }
       const category = input.category ?? 'shopping';
       if (!categories.has(category) || category === 'bills') {

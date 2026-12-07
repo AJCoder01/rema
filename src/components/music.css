@@ -9,12 +9,18 @@
   box-shadow: var(--shadow-pill);
   flex-shrink: 0;
   transition:
-    background-color 0.16s,
-    border-color 0.16s;
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.22s var(--ease-pop);
 }
 .music-group:hover {
   background: var(--glass-strong);
   border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+.music-button:active,
+.music-next:active {
+  transform: scale(0.93);
 }
 
 .music-button {

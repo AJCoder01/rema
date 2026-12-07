@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTheme } from './Theme';
 
 export type AuroraMood = 'ok' | 'tight' | 'over';
@@ -26,22 +34,22 @@ type OrbSpec = readonly [color: string, bx: number, by: number, radius: number];
 
 const LIGHT_ORBS: Record<AuroraMood, readonly OrbSpec[]> = {
   ok: [
-    ['rgba(16, 185, 129, 0.30)', 0.18, 0.24, 0.58],
-    ['rgba(56, 189, 248, 0.26)', 0.84, 0.2, 0.55],
-    ['rgba(167, 243, 208, 0.44)', 0.5, 0.86, 0.64],
-    ['rgba(196, 181, 253, 0.12)', 0.7, 0.56, 0.42],
+    ['rgba(16, 185, 129, 0.28)', 0.18, 0.24, 0.58],
+    ['rgba(56, 189, 248, 0.24)', 0.84, 0.2, 0.55],
+    ['rgba(167, 243, 208, 0.42)', 0.5, 0.86, 0.64],
+    ['rgba(196, 181, 253, 0.1)', 0.7, 0.56, 0.42],
     ['rgba(255, 255, 255, 0.82)', 0.5, 0.42, 0.4],
   ],
   tight: [
-    ['rgba(245, 158, 11, 0.28)', 0.2, 0.26, 0.58],
-    ['rgba(251, 146, 60, 0.26)', 0.82, 0.24, 0.54],
-    ['rgba(167, 243, 208, 0.28)', 0.5, 0.86, 0.62],
+    ['rgba(245, 158, 11, 0.26)', 0.2, 0.26, 0.58],
+    ['rgba(251, 146, 60, 0.24)', 0.82, 0.24, 0.54],
+    ['rgba(167, 243, 208, 0.26)', 0.5, 0.86, 0.62],
     ['rgba(255, 255, 255, 0.78)', 0.5, 0.42, 0.4],
   ],
   over: [
-    ['rgba(244, 63, 94, 0.26)', 0.22, 0.28, 0.58],
-    ['rgba(251, 113, 133, 0.24)', 0.8, 0.24, 0.56],
-    ['rgba(253, 186, 116, 0.30)', 0.5, 0.86, 0.62],
+    ['rgba(244, 63, 94, 0.24)', 0.22, 0.28, 0.58],
+    ['rgba(251, 113, 133, 0.22)', 0.8, 0.24, 0.56],
+    ['rgba(253, 186, 116, 0.28)', 0.5, 0.86, 0.62],
     ['rgba(255, 255, 255, 0.72)', 0.5, 0.42, 0.4],
   ],
 };
@@ -72,8 +80,14 @@ function AuroraCanvas({ mood }: { mood: AuroraMood }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const moodRef = useRef<AuroraMood>(mood);
   const themeRef = useRef(theme);
+  const drawRef = useRef<(() => void) | null>(null);
   moodRef.current = mood;
   themeRef.current = theme;
+
+  // Redraw synchronously inside React commit so View Transitions capture the new theme canvas instantly.
+  useLayoutEffect(() => {
+    drawRef.current?.();
+  }, [theme, mood]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -133,7 +147,6 @@ function AuroraCanvas({ mood }: { mood: AuroraMood }) {
         ctx.fillRect(0, 0, cw, ch);
       }
 
-      // Soft optical prism light sheen crossing behind foreground glass
       ctx.save();
       ctx.globalCompositeOperation = isDark ? 'lighter' : 'screen';
       const rx = cw * (0.34 + mx * 0.32);
@@ -147,6 +160,8 @@ function AuroraCanvas({ mood }: { mood: AuroraMood }) {
       ctx.fillRect(0, 0, cw, ch);
       ctx.restore();
     };
+
+    drawRef.current = draw;
 
     const tick = () => {
       if (document.hidden || motion.matches) {
@@ -188,13 +203,14 @@ function AuroraCanvas({ mood }: { mood: AuroraMood }) {
     motion.addEventListener('change', onResize);
 
     return () => {
+      drawRef.current = null;
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointer);
       document.removeEventListener('visibilitychange', onVisibility);
       motion.removeEventListener('change', onResize);
     };
-  }, [theme, mood]);
+  }, []);
 
   return (
     <div className="aurora-backdrop" aria-hidden="true">

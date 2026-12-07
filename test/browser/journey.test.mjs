@@ -109,7 +109,29 @@ test('landing hero simulator reacts live without mutating workspace state', asyn
   await button(page, 'Switch to light mode').click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
   assert.deepEqual(await state(page), initial);
+  // Ensure no demo/tech-stack text appears in the UI and mobile dial fits cleanly
+  assert.equal(await page.getByText(/Local SQLite/i).count(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileDial = await page.locator('.prism-dial').boundingBox();
+  assert.ok(mobileDial && mobileDial.width <= 245, 'Mobile dial should stay compact: ' + JSON.stringify(mobileDial));
   await fits(page, 'Landing cover');
+
+  // Verify production website legal pages & security headers
+  await page.getByRole('link', { name: 'Privacy Policy' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Privacy Policy' }).waitFor();
+  await fits(page, 'Privacy Policy');
+  await page.getByRole('link', { name: 'Terms of Use' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Terms of Use' }).waitFor();
+  await page.getByRole('link', { name: 'Security' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Security & Data' }).waitFor();
+
+  const homeRes = await page.request.get(origin + '/');
+  assert.equal(homeRes.headers()['x-frame-options'], 'DENY');
+  assert.equal(homeRes.headers()['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(homeRes.headers()['cross-origin-resource-policy'], 'same-origin');
+  assert.ok(homeRes.headers()['content-security-policy']?.includes("frame-ancestors 'none'"));
+  const hiddenRes = await page.request.get(origin + '/.env');
+  assert.equal(hiddenRes.status(), 404);
 });
 
 test('opening curtain reveals cleanly, skips under reduced motion, and dismisses on input', async (t) => {

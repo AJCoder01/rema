@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DaybookState, WorkspaceState } from './types';
+import { Brand } from './components/DaybookCover';
+import LegalPage, { readLegalSlug, type LegalSlug } from './components/LegalPage';
 import Setup from './components/Setup';
 import useOpening from './components/useOpening';
 
@@ -10,6 +12,7 @@ export class RequestError extends Error {
     this.status = status;
   }
 }
+
 export async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, { credentials: 'same-origin', ...options });
   if (!response.ok) {
@@ -23,27 +26,39 @@ export async function api<T>(url: string, options?: RequestInit): Promise<T> {
   }
   return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
+
 interface WorkspaceContext {
   state: WorkspaceState;
   run: (action: string, payload: object) => Promise<WorkspaceState>;
   refresh: () => Promise<DaybookState>;
   erase: () => Promise<void>;
 }
+
 const Context = createContext<WorkspaceContext | null>(null);
+
 export function useWorkspace(): WorkspaceContext {
   const value = useContext(Context);
   if (!value) throw new Error('The daybook has not loaded.');
   return value;
 }
+
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DaybookState | null>(null);
   const [error, setError] = useState('');
-  useOpening(Boolean(state), Boolean(error));
+  const [legalSlug, setLegalSlug] = useState<LegalSlug | null>(() => readLegalSlug());
+  useOpening(Boolean(state) || Boolean(legalSlug), Boolean(error));
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
   const current = useRef<DaybookState | null>(null);
   const generation = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  useEffect(() => {
+    const onHash = () => setLegalSlug(readLegalSlug());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   const install = useCallback((next: DaybookState) => {
     if (current.current?.mode === 'setup' && next.mode === 'personal') {
       history.replaceState(null, '', '#/today');
@@ -53,6 +68,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setError('');
     return next;
   }, []);
+
   const refresh = useCallback(async () => {
     const ticket = ++generation.current;
     const latest = await api<DaybookState>('/api/state');
@@ -75,11 +91,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     return current.current ?? latest;
   }, [install]);
+
   useEffect(() => {
     void refresh().catch(() =>
       setError('Your daybook could not be loaded. Check the connection and try again.'),
     );
   }, [refresh]);
+
   useEffect(() => {
     if (!state?.today) return;
     const update = () => {
@@ -94,6 +112,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', update);
     };
   }, [refresh, state?.today]);
+
   const run = useCallback(
     (action: string, payload: object) => {
       const reviewed = current.current;
@@ -136,6 +155,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [install, refresh],
   );
+
   async function erase() {
     if (!state) return;
     await api('/api/workspace', {
@@ -155,14 +175,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setError('Your workspace was erased. Reconnect to start a new plan.');
     }
   }
+
+  if (legalSlug) {
+    return <LegalPage slug={legalSlug} hasPlan={state?.mode === 'personal'} />;
+  }
+
   if (!state)
     return (
       <main className="boot">
-        <div className="boot-wordmark">
-          <span className="wordmark">
-            rema<span className="heading-dot">.</span>
-          </span>
-        </div>
+        <Brand />
         {error ? (
           <>
             <p role="alert">{error}</p>
@@ -183,6 +204,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         )}
       </main>
     );
+
   return (
     <>
       {notice && (
@@ -197,8 +219,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         <Setup
           key={revision}
           state={state}
-          start={async (plan, replacePrevious) => {
-            await run('plan.start', { ...plan, replacePrevious });
+          start={async (plan) => {
+            await run('plan.start', plan);
             setNotice('');
           }}
         />

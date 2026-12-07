@@ -76,17 +76,16 @@ export function downloadJson(value: unknown, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export function sanitizeCsvCell(cell: string): string {
+  const text = String(cell ?? '');
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) unless plain signed number.
+  const safe =
+    /^[=+\-@\t\r]/.test(text) && !/^-\d+(?:\.\d+)?$/.test(text) ? "'" + text : text;
+  return /[",\n\r]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+}
+
 export function downloadCsv(rows: string[][], name: string) {
-  const csv = rows
-    .map((row) =>
-      row
-        .map((cell) => {
-          const text = String(cell ?? '');
-          return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-        })
-        .join(','),
-    )
-    .join('\n');
+  const csv = rows.map((row) => row.map(sanitizeCsvCell).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;

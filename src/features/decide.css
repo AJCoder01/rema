@@ -56,13 +56,17 @@
   font-size: 13px;
   font-weight: 600;
   transition:
-    border-color 0.16s,
-    background-color 0.16s,
-    color 0.16s;
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.18s var(--ease-pop);
 }
 .split-chips button:hover {
   border-color: var(--line-strong);
   color: var(--ink);
+}
+.split-chips button:active {
+  transform: scale(0.94);
 }
 .split-chips button.active {
   background: var(--obsidian);
@@ -221,6 +225,11 @@
   }
 }
 @media (max-width: 750px) {
+  .decide-form,
+  .decide-verdict,
+  .decide-list {
+    padding: 18px;
+  }
   .split-chips button {
     min-height: 44px;
   }
@@ -229,7 +238,7 @@
   }
   .decide-actions {
     width: 100%;
-    padding-left: 55px;
+    padding-left: 50px;
   }
 }
 @media (max-width: 480px) {

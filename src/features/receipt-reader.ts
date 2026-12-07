@@ -189,7 +189,7 @@ export function inferCategory(text: string): Category {
  * bank alert or OCR'd payment screenshot. Always keep unparsed fields null for user review.
  */
 export function parsePaymentText(rawText: string, today?: string): PaymentDraft {
-  const cleaned = rawText.replace(/\u00a0/g, ' ').replace(/[–—]/g, '-').trim();
+  const cleaned = rawText.slice(0, 8000).replace(/\u00a0/g, ' ').replace(/[–—]/g, '-').trim();
   const amountPaise = extractAmount(cleaned);
   const title = extractMerchant(cleaned);
   const date = extractDate(cleaned, today);
@@ -213,6 +213,15 @@ async function prepareImage(file: File, signal: AbortSignal) {
       throw new Error('The image could not be opened. Try another screenshot or enter the expense manually.');
     }
     if (signal.aborted) throw aborted();
+    if (
+      !image.naturalWidth ||
+      !image.naturalHeight ||
+      image.naturalWidth > 10_000 ||
+      image.naturalHeight > 10_000 ||
+      image.naturalWidth * image.naturalHeight > 40_000_000
+    ) {
+      throw new Error('This screenshot is too large to process safely. Crop or resize it first.');
+    }
     const scale = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));

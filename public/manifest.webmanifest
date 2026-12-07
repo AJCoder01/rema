@@ -1,0 +1,16 @@
+{
+  "name": "Rema — Safe-to-Spend Daily Cashflow",
+  "short_name": "Rema",
+  "description": "Set aside rent, fixed bills, and savings first. Know what is safe to spend today until payday.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ebf4f0",
+  "theme_color": "#ebf4f0",
+  "icons": [
+    {
+      "src": "/rema.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -105,14 +105,14 @@ export default function PlanDialog({
 
       {intent === 'form' && tab === 'privacy' && (
         <div className="dialog-body form-stack">
-          <h3>This browser holds the key.</h3>
+          <h3>Your browser holds the key.</h3>
           <p>
-            An HttpOnly session cookie unlocks your local SQLite workspace. Clearing cookies removes access
-            from this browser profile.
+            Your workspace is tied to a private, encrypted session in this browser. Clearing site cookies
+            disconnects this browser profile, so download a backup anytime to keep an offline copy.
           </p>
           <p>
-            UPI screenshots and SMS alerts are parsed privately in your browser—no image or financial text is
-            sent to third-party servers.
+            Payment screenshots and pasted SMS alerts are processed directly inside your browser and are
+            never uploaded to external servers. Read our <a href="#/privacy" onClick={onClose}>Privacy Policy</a>.
           </p>
           <div className="export-buttons">
             <button
