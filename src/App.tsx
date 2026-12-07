@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ArrowUpRight, Check, Settings2, X } from 'lucide-react';
+import { Check, Settings2, X } from 'lucide-react';
 import DaybookCover, { Brand, isCoverSection } from './components/DaybookCover';
 import { MusicButton } from './components/Music';
 import { ThemeButton } from './components/Theme';
+import SiteFooter from './components/SiteFooter';
 import type { View } from './types';
 import { useWorkspace } from './workspace';
 import { ordinalDay } from './utils';
@@ -40,7 +41,9 @@ export default function App() {
     route().query === 'settings=1' ? 'plan' : null,
   );
   const [notice, setNotice] = useState('');
+  const [pillStyle, setPillStyle] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const content = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const { view, query } = location;
 
   useEffect(() => {
@@ -55,7 +58,7 @@ export default function App() {
 
   useEffect(() => {
     if (view === 'about') {
-      document.title = 'Rema — Safe-to-spend daily cashflow';
+      document.title = 'Rema — Safe-to-Spend Daily Cashflow';
       return;
     }
     const fromSetup = isCoverSection(window.location.hash);
@@ -69,6 +72,29 @@ export default function App() {
       return () => cancelAnimationFrame(frame);
     }
   }, [location]);
+
+  // Gliding pill indicator measurement for main navigation
+  useLayoutEffect(() => {
+    if (view === 'about') return;
+    const container = navRef.current;
+    if (!container) return;
+
+    const measure = () => {
+      const activeEl = container.querySelector<HTMLAnchorElement>('a.active');
+      if (!activeEl) return;
+      setPillStyle({
+        x: activeEl.offsetLeft,
+        y: activeEl.offsetTop,
+        w: activeEl.offsetWidth,
+        h: activeEl.offsetHeight,
+      });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [view]);
 
   useEffect(() => {
     if (notice) {
@@ -105,8 +131,8 @@ export default function App() {
     if (!el) return;
     const tween = gsap.fromTo(
       el,
-      { opacity: 0, y: 12 },
-      { opacity: 1, y: 0, duration: 0.36, ease: 'power2.out', clearProps: 'transform,opacity' },
+      { opacity: 0, y: 10 },
+      { opacity: 1, y: 0, duration: 0.34, ease: 'power2.out', clearProps: 'transform,opacity' },
     );
     return () => {
       tween.kill();
@@ -142,7 +168,22 @@ export default function App() {
           <a className="brand" href="#/about" aria-label="About Rema">
             <Brand />
           </a>
-          <nav className="primary-nav" aria-label="Main navigation">
+          <nav
+            ref={navRef}
+            className={'primary-nav' + (pillStyle ? ' has-indicator' : '')}
+            aria-label="Main navigation"
+          >
+            {pillStyle && (
+              <span
+                className="nav-indicator"
+                aria-hidden="true"
+                style={{
+                  width: pillStyle.w,
+                  height: pillStyle.h,
+                  transform: `translate3d(${pillStyle.x}px, ${pillStyle.y}px, 0)`,
+                }}
+              />
+            )}
             {nav.map(({ id, text }) => (
               <a
                 key={id}
@@ -188,17 +229,12 @@ export default function App() {
           )}
         </Suspense>
       </main>
-      <footer className="site-footer">
-        <a className="brand" href="#/about" aria-label="About Rema">
-          <Brand />
-        </a>
-        <span>
-          Payday {ordinalDay(state.plan.payday)} · INR
-        </span>
-        <button onClick={() => setDialog('plan')}>
-          Workspace settings <ArrowUpRight size={13} aria-hidden="true" />
-        </button>
-      </footer>
+      <SiteFooter
+        variant="app"
+        brandHref="#/about"
+        meta={`Payday ${ordinalDay(state.plan.payday)} · INR`}
+        onSettings={openPlan}
+      />
       {dialog === 'plan' && <PlanDialog onClose={close} notify={setNotice} />}
       {(dialog === 'expense' || dialog === 'scan') && (
         <ExpenseDialog onClose={close} notify={setNotice} initialScan={dialog === 'scan'} />

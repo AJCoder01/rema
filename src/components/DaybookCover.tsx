@@ -1,11 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowRight, ArrowUp, Lock, RefreshCw, ScanLine } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import AnimatedMoney from './AnimatedMoney';
 import { useAuroraMood } from './AuroraCanvas';
 import { MusicButton } from './Music';
 import { ThemeButton } from './Theme';
+import SiteFooter from './SiteFooter';
 import { isOpeningActive, onOpeningReveal } from './useOpening';
 import { money } from '../utils';
 import './setup.css';
@@ -25,12 +34,55 @@ export function Brand() {
   );
 }
 
-const DEMO_BALANCE_PAISE = 1_800_000;
-const DEMO_PROTECTED_PAISE = 950_000;
-const DEMO_FLEXIBLE_PAISE = DEMO_BALANCE_PAISE - DEMO_PROTECTED_PAISE;
-const DEMO_DAYS = 15;
-const DEMO_DAILY_START = Math.floor(DEMO_FLEXIBLE_PAISE / DEMO_DAYS);
-const DEMO_MAX_SPEND = 600_000;
+function AllocationDiagram() {
+  return (
+    <svg className="clarity-diagram" viewBox="0 0 92 28" fill="none" aria-hidden="true">
+      <rect x="1" y="7" width="90" height="14" rx="7" className="diag-rail" />
+      <rect x="4" y="10" width="22" height="8" rx="4" className="diag-locked" />
+      <rect x="29" y="10" width="15" height="8" rx="4" className="diag-locked soft" />
+      <line x1="49" y1="3" x2="49" y2="25" className="diag-datum" />
+      <rect x="54" y="10" width="34" height="8" rx="4" className="diag-accent diag-grow" />
+    </svg>
+  );
+}
+
+function RolloverDiagram() {
+  return (
+    <svg className="clarity-diagram" viewBox="0 0 92 28" fill="none" aria-hidden="true">
+      <line x1="4" y1="25" x2="88" y2="25" className="diag-rule" />
+      <rect x="8" y="15" width="12" height="10" rx="2.5" className="diag-locked soft" />
+      <rect x="8" y="9" width="12" height="4.5" rx="2" className="diag-ghost" />
+      <path d="M20 11 C 27 4, 34 4, 39 10" className="diag-arc" />
+      <rect x="33" y="11" width="12" height="14" rx="2.5" className="diag-accent diag-bar" />
+      <rect x="52" y="8" width="12" height="17" rx="2.5" className="diag-accent diag-bar" />
+      <rect x="71" y="5" width="12" height="20" rx="2.5" className="diag-accent diag-bar" />
+    </svg>
+  );
+}
+
+function SplitLedgerDiagram() {
+  return (
+    <svg className="clarity-diagram" viewBox="0 0 92 28" fill="none" aria-hidden="true">
+      <rect x="2" y="5" width="44" height="8" rx="4" className="diag-rail" />
+      <rect x="3.5" y="6.5" width="10" height="5" rx="2.5" className="diag-accent" />
+      <line x1="15.5" y1="5" x2="15.5" y2="13" className="diag-rule" />
+      <line x1="25.5" y1="5" x2="25.5" y2="13" className="diag-rule" />
+      <line x1="35.5" y1="5" x2="35.5" y2="13" className="diag-rule" />
+      <line x1="6" y1="20" x2="38" y2="20" className="diag-rule" />
+      <circle cx="57" cy="9" r="3" className="diag-accent" />
+      <line x1="64" y1="9" x2="88" y2="9" className="diag-stroke-ink" />
+      <line x1="57" y1="16" x2="82" y2="16" className="diag-rule" />
+      <line x1="57" y1="22" x2="74" y2="22" className="diag-rule" />
+    </svg>
+  );
+}
+
+const PREVIEW_BALANCE_PAISE = 1_800_000;
+const PREVIEW_PROTECTED_PAISE = 950_000;
+const PREVIEW_FLEXIBLE_PAISE = PREVIEW_BALANCE_PAISE - PREVIEW_PROTECTED_PAISE;
+const PREVIEW_DAYS = 15;
+const PREVIEW_DAILY_START = Math.floor(PREVIEW_FLEXIBLE_PAISE / PREVIEW_DAYS);
+const PREVIEW_MAX_SPEND = 600_000;
 
 const START_ANGLE_DEG = -225;
 const SWEEP_ANGLE_DEG = 270;
@@ -39,7 +91,7 @@ const DIAL_CENTER = 172;
 const DIAL_RADIUS = 154;
 const KNOB_RADIUS = 148;
 
-const DEMO_PRESETS = [
+const PRESET_SCENARIOS = [
   { label: '₹0', paise: 0 },
   { label: '₹120 Coffee', paise: 12_000 },
   { label: '₹600 Split', paise: 60_000 },
@@ -66,8 +118,10 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
   const starting = children != null;
   const daybook = starting ? '#setup-title' : '#/today';
   const top = starting ? 'top' : '/about';
-  const [demoSpendPaise, setDemoSpendPaise] = useState(12_000);
+  const [spendPaise, setSpendPaise] = useState(12_000);
   const [dialAngleSpend, setDialAngleSpend] = useState(12_000);
+  const [dragging, setDragging] = useState(false);
+  const [interacted, setInteracted] = useState(false);
   const { setMood } = useAuroraMood();
   const rootRef = useRef<HTMLElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -76,9 +130,9 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
   const angleProxy = useRef({ value: 12_000 });
   const followFragment = useRef(Boolean(window.location.hash));
 
-  const remainingFlex = DEMO_FLEXIBLE_PAISE - demoSpendPaise;
-  const safeTodayAfter = DEMO_DAILY_START - demoSpendPaise;
-  const tomorrowPace = Math.floor(Math.max(0, remainingFlex) / (DEMO_DAYS - 1));
+  const remainingFlex = PREVIEW_FLEXIBLE_PAISE - spendPaise;
+  const safeTodayAfter = PREVIEW_DAILY_START - spendPaise;
+  const tomorrowPace = Math.floor(Math.max(0, remainingFlex) / (PREVIEW_DAYS - 1));
 
   const tone: { cls: 'ok' | 'tight' | 'over'; label: string } =
     remainingFlex < 0
@@ -97,21 +151,21 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced || draggingRef.current) {
       dialTweenRef.current?.kill();
-      angleProxy.current.value = demoSpendPaise;
-      setDialAngleSpend(demoSpendPaise);
+      angleProxy.current.value = spendPaise;
+      setDialAngleSpend(spendPaise);
       return;
     }
     dialTweenRef.current?.kill();
     dialTweenRef.current = gsap.to(angleProxy.current, {
-      value: demoSpendPaise,
-      duration: 0.55,
+      value: spendPaise,
+      duration: 0.52,
       ease: 'power3.out',
       onUpdate: () => setDialAngleSpend(angleProxy.current.value),
     });
     return () => {
       dialTweenRef.current?.kill();
     };
-  }, [demoSpendPaise]);
+  }, [spendPaise]);
 
   useEffect(() => {
     if (!followFragment.current) return;
@@ -130,13 +184,13 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
       const playIntro = () => {
         gsap.fromTo(
           '.gsap-hero',
-          { y: 20, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.72, stagger: 0.08, ease: 'power3.out', clearProps: 'transform,opacity' },
+          { y: 18, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.68, stagger: 0.075, ease: 'power3.out', clearProps: 'transform,opacity' },
         );
         gsap.fromTo(
           '.prism-dial',
-          { scale: 0.92, opacity: 0 },
-          { scale: 1, opacity: 1, duration: 0.85, ease: 'power3.out', delay: 0.08, clearProps: 'transform,opacity' },
+          { scale: 0.93, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.8, ease: 'power3.out', delay: 0.06, clearProps: 'transform,opacity' },
         );
       };
 
@@ -146,24 +200,51 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
         playIntro();
       }
 
-      gsap.from('.clarity-card', {
-        y: 28,
+      gsap.from('.clarity-step', {
+        y: 22,
         opacity: 0,
-        duration: 0.65,
-        stagger: 0.1,
+        duration: 0.6,
+        stagger: 0.09,
         ease: 'power3.out',
         clearProps: 'transform,opacity',
         scrollTrigger: {
-          trigger: '.clarity-section',
+          trigger: '.clarity-triptych',
           start: 'top 86%',
           once: true,
         },
       });
 
+      gsap.from('.diag-bar', {
+        scaleY: 0,
+        transformOrigin: 'bottom center',
+        duration: 0.55,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'transform',
+        scrollTrigger: {
+          trigger: '.clarity-triptych',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
+      gsap.from('.diag-grow', {
+        scaleX: 0,
+        transformOrigin: 'left center',
+        duration: 0.6,
+        ease: 'power3.out',
+        clearProps: 'transform',
+        scrollTrigger: {
+          trigger: '.clarity-triptych',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
       gsap.from('.setup-band-inner', {
-        y: 30,
+        y: 26,
         opacity: 0,
-        duration: 0.7,
+        duration: 0.68,
         ease: 'power3.out',
         clearProps: 'transform,opacity',
         scrollTrigger: {
@@ -188,13 +269,15 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
     if (rel < 0) rel += 360;
     if (rel > 315) rel = 0;
     else if (rel > SWEEP_ANGLE_DEG) rel = SWEEP_ANGLE_DEG;
-    const rawPaise = (rel / SWEEP_ANGLE_DEG) * DEMO_MAX_SPEND;
-    const snapped = Math.max(0, Math.min(DEMO_MAX_SPEND, Math.round(rawPaise / 5_000) * 5_000));
-    setDemoSpendPaise(snapped);
+    const rawPaise = (rel / SWEEP_ANGLE_DEG) * PREVIEW_MAX_SPEND;
+    const snapped = Math.max(0, Math.min(PREVIEW_MAX_SPEND, Math.round(rawPaise / 5_000) * 5_000));
+    setSpendPaise(snapped);
   }
 
   function onDialDown(e: PointerEvent<HTMLDivElement>) {
     draggingRef.current = true;
+    setDragging(true);
+    setInteracted(true);
     e.currentTarget.setPointerCapture(e.pointerId);
     updateFromPointer(e.clientX, e.clientY);
   }
@@ -206,26 +289,31 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
 
   function onDialUp() {
     draggingRef.current = false;
+    setDragging(false);
   }
 
   function onDialKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const step = e.shiftKey ? 50_000 : 10_000;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
       e.preventDefault();
-      setDemoSpendPaise((v) => Math.min(DEMO_MAX_SPEND, v + step));
+      setInteracted(true);
+      setSpendPaise((v) => Math.min(PREVIEW_MAX_SPEND, v + step));
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
       e.preventDefault();
-      setDemoSpendPaise((v) => Math.max(0, v - step));
+      setInteracted(true);
+      setSpendPaise((v) => Math.max(0, v - step));
     } else if (e.key === 'Home') {
       e.preventDefault();
-      setDemoSpendPaise(0);
+      setInteracted(true);
+      setSpendPaise(0);
     } else if (e.key === 'End') {
       e.preventDefault();
-      setDemoSpendPaise(DEMO_MAX_SPEND);
+      setInteracted(true);
+      setSpendPaise(PREVIEW_MAX_SPEND);
     }
   }
 
-  const frac = Math.max(0, Math.min(1, dialAngleSpend / DEMO_MAX_SPEND));
+  const frac = Math.max(0, Math.min(1, dialAngleSpend / PREVIEW_MAX_SPEND));
   const knobRad = ((START_ANGLE_DEG + frac * SWEEP_ANGLE_DEG) * Math.PI) / 180;
   const knobLeftPct = ((DIAL_CENTER + Math.cos(knobRad) * KNOB_RADIUS) / (DIAL_CENTER * 2)) * 100;
   const knobTopPct = ((DIAL_CENTER + Math.sin(knobRad) * KNOB_RADIUS) / (DIAL_CENTER * 2)) * 100;
@@ -252,12 +340,9 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
         <div className="hero-copy gsap-hero">
           <h1>Spend without guessing.</h1>
           <p className="hero-explain">
-            Lock your rent, fixed bills, and savings first. Rema divides what’s left across the days until
-            payday — drag the dial to see how a spend today shifts tomorrow.
+            Set aside rent, fixed bills, and savings first. Rema divides what remains across the days until
+            payday.
           </p>
-          <span className="hero-sample-tag">
-            Interactive sample · ₹18,000 balance · ₹9,500 bills locked · 15 days left
-          </span>
         </div>
 
         <div className="orbital-assembly">
@@ -268,21 +353,21 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
                 <AnimatedMoney paise={tomorrowPace} />
                 <span className="wing-unit">/day</span>
               </strong>
-              <small>Rises when you spend less today</small>
+              <small>Lifts when you spend less</small>
             </div>
             <span className="wing-leader" aria-hidden="true" />
           </aside>
 
           <div
             ref={dialRef}
-            className={'prism-dial tone-' + tone.cls}
+            className={'prism-dial tone-' + tone.cls + (dragging ? ' is-dragging' : '')}
             role="slider"
             tabIndex={0}
-            aria-label="Test a spend today"
+            aria-label="Preview today’s spend"
             aria-valuemin={0}
-            aria-valuemax={DEMO_MAX_SPEND / 100}
-            aria-valuenow={Math.round(demoSpendPaise / 100)}
-            aria-valuetext={`${money(demoSpendPaise)} tested, ${money(safeTodayAfter)} safe left today`}
+            aria-valuemax={PREVIEW_MAX_SPEND / 100}
+            aria-valuenow={Math.round(spendPaise / 100)}
+            aria-valuetext={`${money(spendPaise)} spent today, ${money(safeTodayAfter)} safe left today`}
             onPointerDown={onDialDown}
             onPointerMove={onDialMove}
             onPointerUp={onDialUp}
@@ -310,7 +395,7 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
             </svg>
 
             <span
-              className={'dial-knob is-' + tone.cls}
+              className={'dial-knob is-' + tone.cls + (dragging ? ' is-dragging' : '')}
               style={{ left: `${knobLeftPct}%`, top: `${knobTopPct}%` }}
               aria-hidden="true"
             />
@@ -323,9 +408,9 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
               <div className={'dial-amount' + (safeTodayAfter < 0 ? ' is-over' : '')}>
                 <AnimatedMoney paise={safeTodayAfter} signed sculpted />
               </div>
-              <span className="dial-spend-pill">Testing {money(demoSpendPaise)}</span>
-              <span className="dial-hint" aria-hidden="true">
-                ↻ Drag bezel
+              <span className="dial-spend-pill">Spending {money(spendPaise)}</span>
+              <span className={'dial-hint' + (interacted ? ' is-quiet' : '')} aria-hidden="true">
+                Drag dial to preview
               </span>
             </div>
           </div>
@@ -334,20 +419,25 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
             <span className="wing-leader" aria-hidden="true" />
             <div className="wing-glass">
               <span className="wing-kicker">Flexible pool</span>
-              <strong className="wing-figure">{money(Math.max(0, remainingFlex))}</strong>
-              <small>After ₹9,500 bills &amp; savings</small>
+              <strong className="wing-figure">
+                <AnimatedMoney paise={Math.max(0, remainingFlex)} />
+              </strong>
+              <small>After ₹9,500 bills locked</small>
             </div>
           </aside>
         </div>
 
-        <div className="scenario-dock gsap-hero" role="group" aria-label="Sample spending scenarios">
-          {DEMO_PRESETS.map((preset) => (
+        <div className="scenario-dock gsap-hero" role="group" aria-label="Spending scenarios">
+          {PRESET_SCENARIOS.map((preset) => (
             <button
               key={preset.label}
               type="button"
-              className={demoSpendPaise === preset.paise ? 'active' : ''}
-              aria-pressed={demoSpendPaise === preset.paise}
-              onClick={() => setDemoSpendPaise(preset.paise)}
+              className={spendPaise === preset.paise ? 'active' : ''}
+              aria-pressed={spendPaise === preset.paise}
+              onClick={() => {
+                setInteracted(true);
+                setSpendPaise(preset.paise);
+              }}
             >
               {preset.label}
             </button>
@@ -363,27 +453,32 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
       </section>
 
       <section className="clarity-section" id="how-it-works" aria-label="How Rema works">
-        <div className="clarity-grid">
-          <article className="clarity-card">
-            <span className="clarity-icon">
-              <Lock size={17} aria-hidden="true" />
-            </span>
+        <div className="clarity-triptych">
+          <article className="clarity-step">
+            <div className="clarity-step-head">
+              <span className="clarity-num">01</span>
+              <AllocationDiagram />
+            </div>
             <h2>Bills come out first</h2>
-            <p>Rent, Wi-Fi, subscriptions, and savings stay locked away before your daily limit is calculated.</p>
+            <p>Rent, utilities, subscriptions, and savings stay set aside before your daily limit is calculated.</p>
           </article>
-          <article className="clarity-card">
-            <span className="clarity-icon">
-              <RefreshCw size={17} aria-hidden="true" />
-            </span>
+
+          <article className="clarity-step">
+            <div className="clarity-step-head">
+              <span className="clarity-num">02</span>
+              <RolloverDiagram />
+            </div>
             <h2>Leftover cash rolls over</h2>
-            <p>Spend less than today’s allowance and tomorrow’s daily number rises automatically until payday.</p>
+            <p>Spend less than today’s allowance and tomorrow’s daily pace lifts automatically until payday.</p>
           </article>
-          <article className="clarity-card">
-            <span className="clarity-icon">
-              <ScanLine size={17} aria-hidden="true" />
-            </span>
+
+          <article className="clarity-step">
+            <div className="clarity-step-head">
+              <span className="clarity-num">03</span>
+              <SplitLedgerDiagram />
+            </div>
             <h2>Split bills or scan UPI</h2>
-            <p>Preview group splits (÷2 to ÷6) before paying, or parse bank UPI SMS &amp; screenshots on-device.</p>
+            <p>Preview group splits before paying, or parse bank UPI SMS and payment screenshots right on your device.</p>
           </article>
         </div>
       </section>
@@ -406,13 +501,7 @@ export default function DaybookCover({ children }: { children?: ReactNode }) {
         </div>
       </section>
 
-      <footer className="cover-footer">
-        <Brand />
-        <span className="footer-note">Local SQLite · Private on-device OCR</span>
-        <a className="top-link" href={'#' + top}>
-          Top <ArrowUp size={14} aria-hidden="true" />
-        </a>
-      </footer>
+      <SiteFooter variant="cover" brandHref={'#' + top} topHref={'#' + top} />
     </main>
   );
 }

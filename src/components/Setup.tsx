@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Download, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import type { SetupState } from '../types';
 import { dateLabel, money, toPaise } from '../utils';
 import PlanFields, { planValues, type PlanDraftValues } from './PlanFields';
@@ -29,7 +29,7 @@ export default function Setup({
   start,
 }: {
   state: SetupState;
-  start: (plan: StartPlanPayload, replacePrevious: boolean) => Promise<void>;
+  start: (plan: StartPlanPayload) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<StartPlanPayload | null>(null);
   const [bills, setBills] = useState<DraftBill[]>([]);
@@ -40,7 +40,7 @@ export default function Setup({
   const returning = useRef(false);
 
   useEffect(() => {
-    document.title = draft ? 'Check your plan · Rema' : 'Rema · Safe-to-Spend Cashflow';
+    document.title = draft ? 'Check your plan · Rema' : 'Rema — Safe-to-Spend Daily Cashflow';
     if (draft) {
       title.current?.focus({ preventScroll: true });
       title.current?.scrollIntoView({ block: 'start' });
@@ -81,11 +81,10 @@ export default function Setup({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || busy) return;
-    const confirmed = new FormData(event.currentTarget).has('replacePrevious');
     setBusy(true);
     setError('');
     try {
-      await start(draft, confirmed);
+      await start(draft);
     } catch (cause) {
       setError((cause as Error).message);
       setBusy(false);
@@ -109,20 +108,9 @@ export default function Setup({
         <h2 id="setup-title" ref={title} tabIndex={-1}>
           {draft ? 'Check your daily number' : 'Start your plan'}
         </h2>
-        {state.hasPreviousData && (
-          <div className="previous-plan">
-            <p>
-              This browser has edits from an earlier example workspace. Download a copy before starting a new
-              plan if you want to keep them.
-            </p>
-            <a href="/api/previous-workspace" download>
-              <Download size={16} aria-hidden="true" /> Download previous records
-            </a>
-          </div>
-        )}
         <div hidden={!!draft}>
           <p className="setup-lead">
-            Enter your current balance and monthly payday to get your real daily Safe-to-Spend number.
+            Enter your current balance and monthly payday to calculate your daily Safe-to-Spend figure.
           </p>
           <form className="form-stack" onSubmit={review} autoComplete="off">
             <PlanFields today={state.today} />
@@ -243,14 +231,6 @@ export default function Setup({
                 visible in your daybook.
               </p>
             )}
-            {state.hasPreviousData && (
-              <div className="previous-plan">
-                <label>
-                  <input name="replacePrevious" type="checkbox" required /> Permanently replace the previous
-                  workspace and its records
-                </label>
-              </div>
-            )}
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -275,7 +255,9 @@ export default function Setup({
             </div>
           </form>
         )}
-        <p className="setup-privacy">Local SQLite · Private on-device OCR</p>
+        <p className="setup-privacy">
+          No account or bank login required · <a href="#/privacy">Privacy Policy</a>
+        </p>
       </section>
     </DaybookCover>
   );

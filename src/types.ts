@@ -108,7 +108,6 @@ interface WorkspaceIdentity {
 
 export interface SetupState extends WorkspaceIdentity {
   mode: 'setup';
-  hasPreviousData: boolean;
 }
 
 export interface WorkspaceState extends WorkspaceIdentity {

@@ -130,14 +130,26 @@
 
 @media (max-width: 750px) {
   .bills-metrics {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .bills-metrics > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .bills-metrics > div {
+    padding: 16px 18px;
+  }
+  .bills-section,
+  .cycles-section {
+    padding: 18px;
   }
   .bill-row {
     flex-wrap: wrap;
   }
   .bill-actions {
     width: 100%;
-    padding-left: 54px;
+    padding-left: 50px;
   }
   .bill-actions .icon-button {
     margin-left: auto;

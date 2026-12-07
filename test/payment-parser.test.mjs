@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inferCategory, parsePaymentText } from '../src/features/receipt-reader.ts';
+import { sanitizeCsvCell } from '../src/utils.ts';
 
 const today = '2026-12-06';
 
@@ -52,4 +53,12 @@ test('handles OCR without rupee symbol, rejects future dates, and leaves ambiguo
   assert.equal(empty.amountPaise, null);
   assert.equal(empty.title, null);
   assert.equal(empty.date, null);
+});
+
+test('neutralizes spreadsheet formula injection in CSV export cells', () => {
+  assert.equal(sanitizeCsvCell('=CMD("calc")'), `"'=CMD(""calc"")"`);
+  assert.equal(sanitizeCsvCell('+1+2'), "'+1+2");
+  assert.equal(sanitizeCsvCell('@SUM(A1:A5)'), "'@SUM(A1:A5)");
+  assert.equal(sanitizeCsvCell('-120.50'), '-120.50');
+  assert.equal(sanitizeCsvCell('Coffee, Chai'), '"Coffee, Chai"');
 });

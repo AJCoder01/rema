@@ -1,18 +1,18 @@
 # One transactional Safe-to-Spend engine
 
-**Status:** Implemented for the flagship portfolio release.
+**Status:** Implemented and hardened for production deployment.
 
 ## Decision
 
-Serve the React/TypeScript interface and JSON API from one Node.js HTTP process backed by SQLite (`node:sqlite`). Keep all financial math in a pure, framework-independent domain module ([server/planner.mjs](../../../server/planner.mjs)) using integer paise and `Asia/Kolkata` calendar dates. Execute every mutation inside an atomic `BEGIN IMMEDIATE` transaction ([server/store.mjs](../../../server/store.mjs)) guarded by optimistic version checks and idempotent operation receipts.
+Serve the React/TypeScript interface and JSON API from one Node.js HTTP process backed by SQLite (`node:sqlite` in WAL mode). Keep all financial math in a pure, framework-independent domain module ([server/planner.mjs](../../../server/planner.mjs)) using integer paise and `Asia/Kolkata` calendar dates. Execute every mutation inside an atomic `BEGIN IMMEDIATE` transaction ([server/store.mjs](../../../server/store.mjs)) guarded by optimistic version checks and idempotent operation receipts.
 
 ```mermaid
 flowchart LR
-  UI[React + SVG UI] -->|same-origin JSON| API[Node HTTP API]
+  UI[React + SVG UI] -->|same-origin JSON| API[Node HTTP API + Rate Limiter]
   UI -->|local image / SMS| OCR[On-device UPI Parser + WASM OCR]
   OCR -->|reviewed draft| UI
   API --> Rules[Safe-to-Spend & Runway Engine]
-  API --> DB[(SQLite workspaces & action_receipts)]
+  API --> DB[(SQLite WAL: workspaces & action_receipts)]
 ```
 
 ## Safe-to-Spend & rollover invariants
@@ -39,6 +39,8 @@ tomorrowPace           = floor(max(0, flexibleRemaining) / (daysLeft − 1))
 
 ## Reliability, privacy & security
 
-- Session tokens are 256-bit random values stored only as SHA-256 hashes in SQLite and transmitted via `HttpOnly; SameSite=Strict` cookies (`Secure` on HTTPS).
-- Mutating requests require same-origin checks (`Origin` / `Sec-Fetch-Site`), bounded JSON bodies (32 KB), optimistic `version` + `workspaceId` + `asOf` checks, and deterministic `requestId` fingerprinting so network retries are idempotent while mismatched replays return `409`.
-- Payment screenshots and pasted bank SMS text are parsed entirely client-side using deterministic regex extraction and a local Tesseract.js WASM worker served from `/ocr/` under a strict Content Security Policy.
+- Session tokens are 256-bit random values validated strictly by format, stored only as SHA-256 hashes in SQLite, and transmitted via `HttpOnly; SameSite=Strict` cookies (`Secure` on HTTPS). Untouched setup sessions expire after 24 hours; active personal plans renew for 365 days.
+- Built-in bounded per-IP sliding-window rate limiting (`Fly-Client-IP` / reverse-proxy aware), global workspace capacity eviction/caps, per-workspace record and byte-size ceilings, per-session receipt pruning, and SQLite `max_page_count` limits prevent disk and memory exhaustion.
+- Mutating requests enforce same-origin checks (`Origin` / `Sec-Fetch-Site`), strict Host header validation, prototype-pollution property rejection, control/BiDi character stripping, bounded JSON bodies (32 KB), optimistic `version` + `workspaceId` + `asOf` checks, and deterministic `requestId` fingerprinting.
+- Static and API responses enforce hardened transport headers (`CSP`, `HSTS` over HTTPS, `COOP`, `CORP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`), hidden dotfile blocking, and bounded HTTP timeouts/connection caps.
+- Payment screenshots and pasted bank SMS text are parsed entirely client-side using deterministic regex extraction (with input length and image pixel-dimension caps) and a local Tesseract.js WASM worker served from `/ocr/`. CSV exports neutralize spreadsheet formula injection.

@@ -305,3 +305,88 @@ test('HTTP API isolates sessions, enforces origin checks, previews decisions, an
     api.close();
   }
 });
+
+test('security hardening: strips control chars, blocks prototype pollution, enforces rate limits, cross-site checks, and workspace caps', async () => {
+  // 1) Control & BiDi override characters are stripped from expense titles
+  const state = startedWorkspace({ openingPaise: 500_000, reservePaise: 0, endDate: '2026-12-15' });
+  applyAction(
+    state,
+    'expense.add',
+    { title: 'Coffee\u0007\u202E Shop', amountPaise: 10_000, category: 'food', date: today },
+    today,
+  );
+  assert.equal(state.expenses[0].title, 'Coffee Shop');
+
+  // 2) Setup sessions expire in 24h while active personal workspaces persist
+  const t0 = Date.parse('2026-12-06T09:00:00+05:30');
+  const store = openStore(':memory:', { maxWorkspaces: 2 });
+  const setupOnly = store.start(t0);
+  assert.equal(store.read(setupOnly.token, t0 + 25 * 60 * 60 * 1000), null);
+  const active = store.start(t0);
+  store.change(
+    active.token,
+    'plan.start',
+    {
+      version: active.state.version,
+      workspaceId: active.state.workspaceId,
+      asOf: today,
+      requestId: 'sec-plan-1',
+      payload: { name: 'Personal', openingPaise: 500_000, reservePaise: 0, payday: 1, endDate: '2026-12-31' },
+    },
+    today,
+    t0,
+  );
+  assert.ok(store.read(active.token, t0 + 25 * 60 * 60 * 1000));
+  // Fill cap with second active workspace -> third start hits 503 capacity protection
+  const active2 = store.start(t0);
+  store.change(
+    active2.token,
+    'plan.start',
+    {
+      version: active2.state.version,
+      workspaceId: active2.state.workspaceId,
+      asOf: today,
+      requestId: 'sec-plan-2',
+      payload: { name: 'Second', openingPaise: 500_000, reservePaise: 0, payday: 1, endDate: '2026-12-31' },
+    },
+    today,
+    t0,
+  );
+  assert.throws(() => store.start(t0), { status: 503 });
+  store.close();
+
+  // 3) HTTP API blocks prototype pollution, cross-site GET /api/state, and excessive session floods
+  const api = createApi({
+    databasePath: ':memory:',
+    clock: () => t0,
+    rateLimits: { sessionMax: 2, sessionWindowMs: 60_000, writeMax: 5, writeWindowMs: 60_000 },
+  });
+  const server = createServer((req, res) => void api.handle(req, res));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const crossSite = await fetch(origin + '/api/state', { headers: { Origin: 'https://evil.example' } });
+    assert.equal(crossSite.status, 403);
+
+    const s1 = await fetch(origin + '/api/state');
+    assert.equal(s1.status, 200);
+    const cookie = s1.headers.get('set-cookie').split(';')[0];
+
+    const protoPoison = await fetch(origin + '/api/actions/plan.start', {
+      method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json', Origin: origin },
+      body: '{"__proto__":{"polluted":true}}',
+    });
+    assert.equal(protoPoison.status, 400);
+
+    // Second new session succeeds; third without cookie triggers 429 rate limit
+    const s2 = await fetch(origin + '/api/state');
+    assert.equal(s2.status, 200);
+    const s3 = await fetch(origin + '/api/state');
+    assert.equal(s3.status, 429);
+    assert.ok(Number(s3.headers.get('retry-after')) >= 1);
+  } finally {
+    server.close();
+    api.close();
+  }
+});
